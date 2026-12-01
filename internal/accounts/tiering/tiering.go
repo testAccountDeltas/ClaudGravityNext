@@ -22,6 +22,15 @@ const maxThinkingBudget = 65535
 // midThinkingBudget caps thinking for compaction/workflow requests.
 const midThinkingBudget = 8192
 
+func isHaikuFastFlashModel(model string) bool {
+	switch model {
+	case "gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite":
+		return true
+	default:
+		return false
+	}
+}
+
 // ResolveTieringAndEffort handles dynamic tiering and effort mapping:
 // 1. Prioritizes ultra-fast gemini-3.8-flash-tiered with prompt caching for claude-* models.
 // 2. Maps *-tiered models based on output_config.effort or auxiliary requests.
@@ -81,7 +90,11 @@ func ResolveTieringAndEffort(claudeReqJSON map[string]interface{}, reqClass stri
 		case "sonnet":
 			model = "gemini-3.8-flash-medium"
 		case "haiku":
-			model = "gemini-2.5-flash"
+			if isLiveCatalogLoaded() && isExactModelInCatalog("gemini-3.5-flash-lite") {
+				model = "gemini-3.5-flash-lite"
+			} else {
+				model = "gemini-2.5-flash"
+			}
 		case "fable", "mythos":
 			// Fable 5.2 / Mythos use Gemini 3.8 Flash tiered.
 			model = "gemini-3.8-flash-tiered"
@@ -185,7 +198,7 @@ func ResolveTieringAndEffort(claudeReqJSON map[string]interface{}, reqClass stri
 		// ultracode) is still honored for Haiku; that's unlikely to be a
 		// mere inherited global default and more likely a genuine ask
 		// for Haiku to actually reason hard on this one call.
-		if model == "gemini-2.5-flash" && effort != "xhigh" && effort != "max" && effort != "ultracode" {
+		if isHaikuFastFlashModel(model) && effort != "xhigh" && effort != "max" && effort != "ultracode" {
 			budget = 0
 		} else if strings.HasSuffix(model, "-thinking") && effort == "" {
 			// A Round 15 audit caught that a "-thinking"-suffixed native
@@ -276,7 +289,7 @@ func ResolveTieringAndEffort(claudeReqJSON map[string]interface{}, reqClass stri
 			// effort behave like xhigh. Auto remains for xhigh/ultracode and for no
 			// effort at all.
 			thinkingOn = true
-			if !cheap && !(model == "gemini-2.5-flash" && budget == 0) && (effort == "" || effort == "xhigh" || effort == "ultracode") {
+			if !cheap && !(isHaikuFastFlashModel(model) && budget == 0) && (effort == "" || effort == "xhigh" || effort == "ultracode") {
 				budget = -1
 			}
 		default:

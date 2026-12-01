@@ -169,3 +169,33 @@ func TestSubTierFallbackToLiveTieredModelWhenSubTiersAbsent(t *testing.T) {
 		}
 	}
 }
+
+func TestHaikuPrefersCanonical35FlashLiteWhenInCatalog(t *testing.T) {
+	t.Cleanup(func() {
+		SetFamilyOverrides(nil)
+		SetCatalogLoadedChecker(nil)
+		SetExactCatalogModelChecker(nil)
+	})
+
+	SetCatalogLoadedChecker(func() bool { return true })
+	SetExactCatalogModelChecker(func(id string) bool {
+		return id == "gemini-3.5-flash-lite" || id == "gemini-2.5-flash-lite"
+	})
+
+	req := map[string]interface{}{
+		"model":    "claude-haiku-5-5",
+		"thinking": map[string]interface{}{"type": "adaptive"},
+	}
+	if m, b := ResolveTieringAndEffort(req, "main", ""); m != "gemini-3.5-flash-lite" || b != 0 {
+		t.Fatalf("expected gemini-3.5-flash-lite with budget=0, got (%s, %d)", m, b)
+	}
+
+	reqMax := map[string]interface{}{
+		"model":         "claude-haiku-5-5",
+		"thinking":      map[string]interface{}{"type": "adaptive"},
+		"output_config": map[string]interface{}{"effort": "max"},
+	}
+	if m, b := ResolveTieringAndEffort(reqMax, "main", ""); m != "gemini-3.5-flash-lite" || b != -1 {
+		t.Fatalf("expected gemini-3.5-flash-lite with budget=-1 on max effort, got (%s, %d)", m, b)
+	}
+}
