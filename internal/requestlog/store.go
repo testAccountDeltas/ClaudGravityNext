@@ -39,6 +39,8 @@ type RequestLog struct {
 	SubagentName    string    `json:"subagent_name,omitempty"`
 	InstanceID      string    `json:"instance_id,omitempty"` // x-claude-code-prompt-id: stable per Task-tool invocation, distinguishes parallel same-named subagents
 	Model           string    `json:"model"`
+	ThinkingBudget  int       `json:"thinking_budget"`
+	Effort          string    `json:"effort,omitempty"`
 	TTFT            int64     `json:"ttft_ms"`
 	TotalDur        int64     `json:"total_dur_ms"`
 	InTokens        int64     `json:"in_tokens"`
@@ -123,6 +125,8 @@ func InitLogStore(dbPath string) error {
 		subagent_name TEXT NOT NULL DEFAULT '',
 		instance_id TEXT NOT NULL DEFAULT '',
 		model TEXT NOT NULL,
+		thinking_budget INTEGER NOT NULL DEFAULT -2,
+		effort TEXT NOT NULL DEFAULT '',
 		ttft_ms INTEGER NOT NULL DEFAULT 0,
 		total_dur_ms INTEGER NOT NULL DEFAULT 0,
 		in_tokens INTEGER NOT NULL DEFAULT 0,
@@ -144,9 +148,11 @@ func InitLogStore(dbPath string) error {
 	if _, err := db.Exec(schema); err != nil {
 		return fmt.Errorf("exec schema: %w", err)
 	}
-	// Migration for DBs created before instance_id existed; sqlite has no
-	// "ADD COLUMN IF NOT EXISTS", so just swallow the "duplicate column" error.
+	// Migration for DBs created before instance_id / thinking_budget existed;
+	// sqlite has no "ADD COLUMN IF NOT EXISTS", so swallow duplicate-column errors.
 	_, _ = db.Exec(`ALTER TABLE request_logs ADD COLUMN instance_id TEXT NOT NULL DEFAULT ''`)
+	_, _ = db.Exec(`ALTER TABLE request_logs ADD COLUMN thinking_budget INTEGER NOT NULL DEFAULT -2`)
+	_, _ = db.Exec(`ALTER TABLE request_logs ADD COLUMN effort TEXT NOT NULL DEFAULT ''`)
 
 	globalLogStore.mu.Lock()
 	if globalLogStore.stopCh != nil {
@@ -257,9 +263,10 @@ func (s *SQLiteLogStore) Add(entry RequestLog) {
 	INSERT INTO request_logs (
 		timestamp, client_key, key_masked, account, session_id,
 		agent_key, agent_type, subagent_name, instance_id, model,
+		thinking_budget, effort,
 		ttft_ms, total_dur_ms, in_tokens, out_tokens, cache_read_tokens,
 		cache_hit_rate, tools_json, was_panicked, shrunk, error, status
-	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 	`
 	// Only the masked form of the key is ever persisted to disk, in both
 	// columns — storing the raw tenant API key in a plaintext SQLite file
@@ -269,6 +276,7 @@ func (s *SQLiteLogStore) Add(entry RequestLog) {
 		query,
 		entry.Timestamp, entry.KeyMasked, entry.KeyMasked, entry.Account, entry.SessionID,
 		entry.AgentKey, entry.AgentType, entry.SubagentName, entry.InstanceID, entry.Model,
+		entry.ThinkingBudget, entry.Effort,
 		entry.TTFT, entry.TotalDur, entry.InTokens, entry.OutTokens, entry.CacheReadTokens,
 		entry.CacheHitRate, string(toolsBytes), wasPanickedInt, shrunkInt, entry.Error, entry.Status,
 	)

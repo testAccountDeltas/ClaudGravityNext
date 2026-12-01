@@ -13,6 +13,7 @@ import (
 	"github.com/tidwall/gjson"
 
 	"claudgravity/internal/accounts"
+	"claudgravity/internal/accounts/tiering"
 	"claudgravity/internal/config"
 	"claudgravity/internal/testutil"
 )
@@ -326,6 +327,16 @@ func TestRemapExhaustedNative3PModel(t *testing.T) {
 	accounts.GlobalSelector().RememberAffinity("conv-ok", "ghost@example.com")
 	if got := remapExhaustedNative3PModel(1, "conv-ok", body("claude-sonnet-4-6")); gjson.GetBytes(got, "model").String() != "claude-sonnet-4-6" {
 		t.Fatalf("unknown account: %s", got)
+	}
+
+	// With family overrides pointing sonnet/opus to Claude 5.5, exhausted sticky accounts also remap to Gemini.
+	t.Cleanup(func() { tiering.SetFamilyOverrides(nil) })
+	tiering.SetFamilyOverrides(map[string]string{"sonnet": "claude-sonnet-5-5", "opus": "claude-opus-5-5"})
+	if got := remapExhaustedNative3PModel(1, conv, body("claude-sonnet-5-5")); gjson.GetBytes(got, "model").String() != "gemini-3.8-flash-tiered" {
+		t.Fatalf("overridden claude-sonnet-5-5 must remap to gemini-3.8-flash-tiered, got %s", got)
+	}
+	if got := remapExhaustedNative3PModel(1, conv, body("claude-opus-5-5")); gjson.GetBytes(got, "model").String() != "gemini-4-hydrogen-tiered-xhigh" {
+		t.Fatalf("overridden claude-opus-5-5 must remap to gemini-4-hydrogen-tiered-xhigh, got %s", got)
 	}
 }
 

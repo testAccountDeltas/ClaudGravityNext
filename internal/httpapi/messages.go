@@ -253,6 +253,8 @@ func handleMessages(cfgMgr *config.ConfigManager, w http.ResponseWriter, r *http
 		WasShrunk:            result.WasShrunk,
 		HasSafeguards:        hasSafeguards,
 		SuppressToolCalls:    gjson.GetBytes(result.GeminiBody, "toolConfig.functionCallingConfig.mode").String() == "NONE",
+		ThinkingBudget:       result.ThinkingBudget,
+		Effort:               extractRequestEffort(bodyBytes),
 		PrefillText:          result.PrefillText,
 		ArtifactViewerURL:    resolveArtifactViewerURL(serverCfg, r),
 		SyntheticReasonTools: result.SyntheticReasonTools,
@@ -357,4 +359,20 @@ func redactedKey(k string) string {
 		return "<redacted>"
 	}
 	return k[:4] + "...(" + strconv.Itoa(len(k)) + ")"
+}
+
+func extractRequestEffort(bodyBytes []byte) string {
+	if eff := strings.ToLower(strings.TrimSpace(gjson.GetBytes(bodyBytes, "output_config.effort").String())); eff != "" {
+		return eff
+	}
+	msgs := gjson.GetBytes(bodyBytes, "messages")
+	if msgs.IsArray() {
+		arr := msgs.Array()
+		for i := len(arr) - 1; i >= 0; i-- {
+			if eff := strings.ToLower(strings.TrimSpace(arr[i].Get("output_config.effort").String())); eff != "" {
+				return eff
+			}
+		}
+	}
+	return ""
 }

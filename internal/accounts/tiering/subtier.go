@@ -45,39 +45,63 @@ func resolveGeminiSubTier(
 		model == spec.prefix+"-tiered" ||
 		strings.HasPrefix(model, spec.prefix+"-tiered-")
 
+	res := func(chosen string, b int) (string, int, bool) {
+		return pickAvailableTierModel(chosen, spec), b, true
+	}
+
 	if reqClass == "auxiliary" || isLightweightSubagent {
-		return spec.prefix + "-low", 2048, true
+		return res(spec.prefix+"-low", 2048)
 	}
 	if midClass && effort != "low" && effort != "none" && effort != "off" && effort != "disabled" {
-		return spec.prefix + "-medium", midThinkingBudget, true
+		return res(spec.prefix+"-medium", midThinkingBudget)
 	}
 
 	switch effort {
 	case "low":
-		return spec.prefix + "-low", 2048, true
+		return res(spec.prefix+"-low", 2048)
 	case "medium":
-		return spec.prefix + "-medium", 8192, true
+		return res(spec.prefix+"-medium", 8192)
 	case "high":
-		return spec.prefix + "-high", 16384, true
+		return res(spec.prefix+"-high", 16384)
 	case "xhigh", "ultracode":
-		return spec.tieredModel, -1, true
+		return res(spec.tieredModel, -1)
 	case "max":
-		return spec.tieredModel, maxThinkingBudget, true
+		return res(spec.tieredModel, maxThinkingBudget)
 	case "none", "off", "disabled":
-		return spec.noneModel, 0, true
+		return res(spec.noneModel, 0)
 	default:
 		if wasTieredClass {
-			return spec.tieredModel, -1, true
+			return res(spec.tieredModel, -1)
 		}
 		switch model {
 		case spec.prefix + "-low":
-			return model, 2048, true
+			return res(model, 2048)
 		case spec.prefix + "-high":
-			return model, 16384, true
+			return res(model, 16384)
 		case spec.prefix + "-xhigh":
-			return model, -1, true
+			return res(model, -1)
 		default:
-			return spec.prefix + "-medium", 8192, true
+			return res(spec.prefix+"-medium", 8192)
 		}
 	}
+}
+
+// pickAvailableTierModel prevents routing to a sub-tier ID (e.g.
+// gemini-3.8-flash-high) that Google no longer serves when the live catalog is
+// loaded: if candidate is absent from the live catalog while the family's
+// unified tiered model (e.g. gemini-3.8-flash-tiered) exists, keep the live
+// tiered model and let thinkingBudget control depth.
+func pickAvailableTierModel(candidate string, spec *tierSpec) string {
+	if !isLiveCatalogLoaded() {
+		return candidate
+	}
+	if isExactModelInCatalog(candidate) {
+		return candidate
+	}
+	for _, fallback := range []string{spec.tieredModel, spec.noneModel, spec.prefix, spec.prefix + "-medium", spec.prefix + "-high", spec.prefix + "-low"} {
+		if fallback != "" && isExactModelInCatalog(fallback) {
+			return fallback
+		}
+	}
+	return candidate
 }

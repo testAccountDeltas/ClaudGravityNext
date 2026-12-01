@@ -379,6 +379,8 @@ func runStreamingAttempt(baseCtx context.Context, p *reqctx.Params, st *reqctx.S
 		SubagentName:    p.SubagentName,
 		InstanceID:      p.InstanceID,
 		Model:           st.ResolvedModelName,
+		ThinkingBudget:  p.ThinkingBudget,
+		Effort:          p.Effort,
 		TTFT:            ttft.Milliseconds(),
 		TotalDur:        totalDur.Milliseconds(),
 		InTokens:        stats.InputTokens,

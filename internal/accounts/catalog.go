@@ -1,44 +1,73 @@
 // Part of the accounts package's port from superrelay (v1)'s
 // auth_manager.go — see pool.go for the split rationale. This file
-// holds the cached model catalog.
+// holds the cached model catalog types and read/query accessors;
+// catalog_fetch.go holds upstream fetching and per-account merging.
 package accounts
 
 import (
-	"bytes"
-	"fmt"
-	"io"
-	"net/http"
+	"sort"
 	"strings"
 	"sync"
 	"time"
 
-	"github.com/tidwall/gjson"
+	"claudgravity/internal/accounts/tiering"
 )
 
 const CloudCodeModelsEndpoint = "https://cloudcode-pa.googleapis.com/v1internal:fetchAvailableModels"
 
+const modelCatalogTTL = 10 * time.Minute
+
+// CatalogBroadcaster is an optional extension of Broadcaster for pushing live
+// model catalog updates to connected dashboard clients without breaking
+// existing Broadcaster implementations/mocks.
+type CatalogBroadcaster interface {
+	BroadcastCatalog(models []AvailableModelInfo)
+}
+
+// ModelAccountStatus captures one pooled account's availability and quota
+// snapshot for a specific upstream model from fetchAvailableModels.
+type ModelAccountStatus struct {
+	Email          string  `json:"email"`
+	Disabled       bool    `json:"disabled,omitempty"`
+	HasQuota       bool    `json:"has_quota,omitempty"`
+	QuotaRemaining float64 `json:"quota_remaining"`
+	ResetTime      string  `json:"reset_time,omitempty"`
+	TagTitle       string  `json:"tag_title,omitempty"`
+}
+
 type AvailableModelInfo struct {
-	ID                string  `json:"id"`
-	DisplayName       string  `json:"display_name"`
-	ModelProvider     string  `json:"model_provider"`
-	MaxTokens         int64   `json:"max_tokens"`
-	MaxOutput         int64   `json:"max_output_tokens"`
-	Thinking          bool    `json:"supports_thinking"`
-	ThinkingBudget    int     `json:"thinking_budget"`
-	MinThinkingBudget int     `json:"min_thinking_budget"`
-	QuotaRemaining    float64 `json:"quota_remaining"`
-	ResetTime         string  `json:"reset_time,omitempty"`
+	ID                string               `json:"id"`
+	DisplayName       string               `json:"display_name"`
+	ModelProvider     string               `json:"model_provider"`
+	MaxTokens         int64                `json:"max_tokens"`
+	MaxOutput         int64                `json:"max_output_tokens"`
+	Thinking          bool                 `json:"supports_thinking"`
+	AdaptiveThinking  bool                 `json:"supports_adaptive_thinking,omitempty"`
+	ThinkingBudget    int                  `json:"thinking_budget"`
+	MinThinkingBudget int                  `json:"min_thinking_budget"`
+	HasQuota          bool                 `json:"has_quota,omitempty"`
+	QuotaRemaining    float64              `json:"quota_remaining"`
+	ResetTime         string               `json:"reset_time,omitempty"`
+	Disabled          bool                 `json:"disabled,omitempty"`
+	Recommended       bool                 `json:"recommended,omitempty"`
+	TagTitle          string               `json:"tag_title,omitempty"`
+	TagDescription    string               `json:"tag_description,omitempty"`
+	AvailableAccounts []string             `json:"available_accounts,omitempty"`
+	AccountStatuses   []ModelAccountStatus `json:"account_statuses,omitempty"`
 }
 
 type CachedModelCatalog struct {
-	mu        sync.RWMutex
-	fetchedAt time.Time
-	models    []AvailableModelInfo
-	modelMap  map[string]AvailableModelInfo
+	mu              sync.RWMutex
+	fetchedAt       time.Time
+	models          []AvailableModelInfo
+	modelMap        map[string]AvailableModelInfo
+	dashboardModels []AvailableModelInfo
+	dashboardMap    map[string]AvailableModelInfo
 }
 
 var globalModelCatalog = &CachedModelCatalog{
-	modelMap: make(map[string]AvailableModelInfo),
+	modelMap:     make(map[string]AvailableModelInfo),
+	dashboardMap: make(map[string]AvailableModelInfo),
 }
 
 func (c *CachedModelCatalog) GetModel(id string) (AvailableModelInfo, bool) {
@@ -48,145 +77,140 @@ func (c *CachedModelCatalog) GetModel(id string) (AvailableModelInfo, bool) {
 	return m, ok
 }
 
+// HasModelOrTierFamily reports whether id is an enabled model in the live
+// catalog OR the base family name (e.g. "gemini-4-hydrogen", "gemini-3.8-flash")
+// of enabled tiered models in the live catalog.
+func (c *CachedModelCatalog) HasModelOrTierFamily(id string) bool {
+	if id == "" {
+		return false
+	}
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	if _, ok := c.modelMap[id]; ok {
+		return true
+	}
+	prefix := id + "-"
+	for k := range c.modelMap {
+		if !strings.HasPrefix(k, prefix) {
+			continue
+		}
+		suffix := strings.TrimPrefix(k, prefix)
+		switch suffix {
+		case "low", "medium", "high", "xhigh", "tiered", "tiered-low", "tiered-medium", "tiered-high", "tiered-xhigh":
+			return true
+		}
+	}
+	return false
+}
+
+// IsLoaded reports whether at least one live catalog fetch has populated models.
+func (c *CachedModelCatalog) IsLoaded() bool {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return !c.fetchedAt.IsZero() && (len(c.models) > 0 || len(c.dashboardModels) > 0)
+}
+
+// AccountModelStatus reports whether the live catalog knows about modelID on
+// email, and whether that account has it enabled with remaining quota (> 1%).
+func (c *CachedModelCatalog) AccountModelStatus(email, modelID string) (known bool, available bool) {
+	if email == "" || modelID == "" {
+		return false, false
+	}
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	m, ok := c.dashboardMap[modelID]
+	if !ok {
+		return false, false
+	}
+	for _, st := range m.AccountStatuses {
+		if st.Email == email {
+			if st.Disabled {
+				return true, false
+			}
+			if st.HasQuota && st.QuotaRemaining <= exhaustedFraction {
+				return true, false
+			}
+			return true, true
+		}
+	}
+	return false, false
+}
+
+func cloneModelInfo(m AvailableModelInfo) AvailableModelInfo {
+	if len(m.AvailableAccounts) > 0 {
+		accs := make([]string, len(m.AvailableAccounts))
+		copy(accs, m.AvailableAccounts)
+		m.AvailableAccounts = accs
+	}
+	if len(m.AccountStatuses) > 0 {
+		st := make([]ModelAccountStatus, len(m.AccountStatuses))
+		copy(st, m.AccountStatuses)
+		m.AccountStatuses = st
+	}
+	return m
+}
+
 func (c *CachedModelCatalog) GetAll() []AvailableModelInfo {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 	out := make([]AvailableModelInfo, len(c.models))
-	copy(out, c.models)
+	for i, m := range c.models {
+		out[i] = cloneModelInfo(m)
+	}
 	return out
 }
 
+// GetAllDashboardModels returns both enabled models and plan-gated/disabled
+// upstream models (with internal *-sonar models excluded) for display in the
+// dashboard's gateway catalog view.
+func (c *CachedModelCatalog) GetAllDashboardModels() []AvailableModelInfo {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	out := make([]AvailableModelInfo, len(c.dashboardModels))
+	for i, m := range c.dashboardModels {
+		out[i] = cloneModelInfo(m)
+	}
+	return out
+}
+
+// FetchedAt reports when the catalog was last successfully refreshed.
+func (c *CachedModelCatalog) FetchedAt() time.Time {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.fetchedAt
+}
+
 // ModelCatalog exposes the package-level singleton to callers outside
-// this package (the dashboard, once ported) — same package-level-
-// singleton-plus-accessor convention used throughout this migration.
+// this package (the dashboard, httpapi, translate).
 func ModelCatalog() *CachedModelCatalog { return globalModelCatalog }
 
-func (am *AccountManager) FetchAvailableModels(forceRefresh bool) ([]AvailableModelInfo, error) {
-	globalModelCatalog.mu.RLock()
-	if !forceRefresh && len(globalModelCatalog.models) > 0 && time.Since(globalModelCatalog.fetchedAt) < 10*time.Minute {
-		cached := make([]AvailableModelInfo, len(globalModelCatalog.models))
-		copy(cached, globalModelCatalog.models)
-		globalModelCatalog.mu.RUnlock()
-		return cached, nil
+// ResolveAutoNativeModel finds the newest enabled native Claude model matching
+// family ("sonnet", "opus", "haiku") in the live catalog, or "" if none is
+// currently enabled on any account in the pool.
+func ResolveAutoNativeModel(family string) string {
+	fam := strings.ToLower(strings.TrimSpace(family))
+	if fam == "" {
+		return ""
 	}
-	globalModelCatalog.mu.RUnlock()
-
-	// An audit caught this used to pick only the FIRST eligible account
-	// and `break`, so a token-refresh failure for that one specific
-	// account (expired refresh token, a transient Google-side error)
-	// returned an error for the WHOLE model catalog even when other
-	// accounts in the pool had perfectly valid, refreshable tokens — a
-	// single bad account was a single point of failure for every
-	// caller's model list. Try each eligible account in turn instead.
-	accounts := am.GetAccounts()
-	var activeAcc *Record
-	var accToken string
-	var lastErr error
-	for _, a := range accounts {
-		if a.Disabled || a.RefreshToken == "" {
+	models := globalModelCatalog.GetAll()
+	var candidates []string
+	for _, m := range models {
+		if m.Disabled || m.ID == "" {
 			continue
 		}
-		tok := a.AccessToken
-		if tok == "" || time.Now().After(a.ExpiresAt) {
-			refreshed, err := am.RefreshAccessToken(a.Email)
-			if err != nil {
-				lastErr = fmt.Errorf("refresh token for %s: %w", a.Email, err)
-				continue
-			}
-			tok = refreshed
-		}
-		activeAcc = a
-		accToken = tok
-		break
-	}
-	if activeAcc == nil {
-		if lastErr != nil {
-			return nil, lastErr
-		}
-		return nil, fmt.Errorf("no active Antigravity account available")
-	}
-
-	// The Antigravity client talks to the daily/sandbox CloudCode hosts; the
-	// production host is only the last resort (same order as the quota calls).
-	var respBytes []byte
-	var fetchErr error
-	for _, host := range QuotaHosts {
-		req, err := http.NewRequest("POST", host+"/v1internal:fetchAvailableModels", bytes.NewReader([]byte("{}")))
-		if err != nil {
-			return nil, err
-		}
-		req.Header.Set("Authorization", "Bearer "+accToken)
-		req.Header.Set("Content-Type", "application/json")
-		req.Header.Set("User-Agent", AntigravityUserAgent)
-
-		resp, err := httpClient().Do(req)
-		if err != nil {
-			fetchErr = fmt.Errorf("do fetchAvailableModels: %w", err)
+		lower := strings.ToLower(m.ID)
+		if !strings.HasPrefix(lower, "claude-") {
 			continue
 		}
-		b, _ := io.ReadAll(resp.Body)
-		_ = resp.Body.Close()
-		if resp.StatusCode != http.StatusOK {
-			fetchErr = fmt.Errorf("fetchAvailableModels HTTP %d: %s", resp.StatusCode, string(b))
-			continue
+		if tiering.ModelFamily(tiering.NormalizeModelID(lower)) == fam {
+			candidates = append(candidates, m.ID)
 		}
-		respBytes, fetchErr = b, nil
-		break
 	}
-	if respBytes == nil {
-		return nil, fetchErr
+	if len(candidates) == 0 {
+		return ""
 	}
-
-	root := gjson.ParseBytes(respBytes)
-	modelsObj := root.Get("models")
-	if !modelsObj.Exists() {
-		return nil, fmt.Errorf("no 'models' map in response")
-	}
-
-	var result []AvailableModelInfo
-	modelsObj.ForEach(func(key, val gjson.Result) bool {
-		modelKey := key.String()
-		if val.Get("disabled").Bool() || strings.HasSuffix(modelKey, "-sonar") {
-			return true
-		}
-		disp := val.Get("displayName").String()
-		if disp == "" {
-			disp = modelKey
-		}
-		prov := val.Get("modelProvider").String()
-		maxTok := val.Get("maxTokens").Int()
-		maxOut := val.Get("maxOutputTokens").Int()
-		th := val.Get("supportsThinking").Bool()
-		thBgt := int(val.Get("thinkingBudget").Int())
-		minThBgt := int(val.Get("minThinkingBudget").Int())
-		qRem := val.Get("quotaInfo.remainingFraction").Float()
-		resetTime := val.Get("quotaInfo.resetTime").String()
-
-		result = append(result, AvailableModelInfo{
-			ID:                modelKey,
-			DisplayName:       disp,
-			ModelProvider:     prov,
-			MaxTokens:         maxTok,
-			MaxOutput:         maxOut,
-			Thinking:          th,
-			ThinkingBudget:    thBgt,
-			MinThinkingBudget: minThBgt,
-			QuotaRemaining:    qRem,
-			ResetTime:         resetTime,
-		})
-		return true
+	sort.Slice(candidates, func(i, j int) bool {
+		return candidates[i] > candidates[j]
 	})
-
-	mMap := make(map[string]AvailableModelInfo)
-	for _, m := range result {
-		mMap[m.ID] = m
-	}
-
-	globalModelCatalog.mu.Lock()
-	globalModelCatalog.models = result
-	globalModelCatalog.modelMap = mMap
-	globalModelCatalog.fetchedAt = time.Now()
-	globalModelCatalog.mu.Unlock()
-
-	return result, nil
+	return candidates[0]
 }

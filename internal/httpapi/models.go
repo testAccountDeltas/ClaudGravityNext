@@ -112,8 +112,27 @@ func allModels() []map[string]interface{} {
 	seen := make(map[string]bool, len(knownModels))
 	out := make([]map[string]interface{}, 0, len(knownModels))
 	for _, m := range knownModels {
+		id := m["id"].(string)
+		seen[id] = true
+		if live, ok := accounts.ModelCatalog().GetModel(id); ok {
+			cp := make(map[string]interface{}, len(m))
+			for k, v := range m {
+				cp[k] = v
+			}
+			if live.DisplayName != "" {
+				cp["display_name"] = live.DisplayName
+			}
+			if live.MaxTokens > 0 {
+				cp["max_input_tokens"] = live.MaxTokens
+			}
+			if live.MaxOutput > 0 {
+				cp["max_tokens"] = live.MaxOutput
+			}
+			cp["capabilities"] = buildModelCapabilities(live.Thinking, true)
+			out = append(out, cp)
+			continue
+		}
 		out = append(out, m)
-		seen[m["id"].(string)] = true
 	}
 	for _, m := range accounts.ModelCatalog().GetAll() {
 		if m.ID == "" || seen[m.ID] {

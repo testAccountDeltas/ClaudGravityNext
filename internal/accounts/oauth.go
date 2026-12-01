@@ -375,6 +375,7 @@ func ExchangeAuthCode(code string) (*Record, error) {
 	_ = globalAccountManager.FetchQuota(email)
 	// Probe for the real GCP project_id immediately rather than waiting 1 hour for first refresh
 	go globalAccountManager.triggerProjectIDProbe(email, accToken)
+	globalAccountManager.TriggerAsyncCatalogRefresh(0)
 
 	return record, nil
 }

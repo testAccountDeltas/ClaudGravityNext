@@ -201,6 +201,10 @@ func (h *WSHub) BroadcastSessionsUpdate() {
 	h.Broadcast("sessions:update", sessions)
 }
 
+func (h *WSHub) BroadcastCatalog(models []accounts.AvailableModelInfo) {
+	h.Broadcast("catalog:update", models)
+}
+
 // sendInitialSnapshot now matches v1 in full — the accounts/catalog
 // fields deferred in Phase 1 are completed here (see this file's
 // package doc comment).
@@ -209,13 +213,15 @@ func (h *WSHub) sendInitialSnapshot(client *WSClient) {
 	sessions := requestlog.QuerySessions(50)
 	logs, stats := requestlog.Query("", "", "", "", false, 100)
 	catalog := accounts.ModelCatalog().GetAll()
+	dashCatalog := accounts.ModelCatalog().GetAllDashboardModels()
 
 	snapshot := map[string]interface{}{
-		"accounts": accountList,
-		"sessions": sessions,
-		"logs":     logs,
-		"stats":    stats,
-		"catalog":  catalog,
+		"accounts":          accountList,
+		"sessions":          sessions,
+		"logs":              logs,
+		"stats":             stats,
+		"catalog":           catalog,
+		"dashboard_catalog": dashCatalog,
 	}
 
 	payload, err := json.Marshal(WSEvent{

@@ -131,7 +131,8 @@ func TestFetchAvailableModels_SkipsDisabledAndInternalSonar(t *testing.T) {
 		reply := `{"models":{
 			"gemini-4-hydrogen-tiered-xhigh":{"displayName":"Gemini 4 Hydrogen (XHigh)","modelProvider":"GOOGLE","maxTokens":1048576,"maxOutputTokens":262144,"supportsThinking":true,"minThinkingBudget":32},
 			"gemini-4-argon-disabled":{"displayName":"Gemini 4 Argon","disabled":true,"modelProvider":"GOOGLE"},
-			"gemini-4-hydrogen-sonar":{"modelProvider":"GOOGLE","maxTokens":1048576}
+			"gemini-4-hydrogen-sonar":{"modelProvider":"GOOGLE","maxTokens":1048576},
+			"tab_flash_lite_preview":{"modelProvider":"MODEL_PROVIDER_GOOGLE","maxTokens":16384}
 		}}`
 		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(reply)), Header: http.Header{}}, nil
 	}))
@@ -145,5 +146,57 @@ func TestFetchAvailableModels_SkipsDisabledAndInternalSonar(t *testing.T) {
 	}
 	if len(got) != 1 || got[0].ID != "gemini-4-hydrogen-tiered-xhigh" {
 		t.Fatalf("unexpected filtered catalog: %+v", got)
+	}
+	dash := ModelCatalog().GetAllDashboardModels()
+	if len(dash) != 2 {
+		t.Fatalf("dashboard catalog should retain normalized disabled entry, got %+v", dash)
+	}
+	if dash[0].ID != "gemini-4-argon" || !dash[0].Disabled {
+		t.Fatalf("expected normalized disabled gemini-4-argon in dashboard catalog, got %+v", dash[0])
+	}
+	if !ModelCatalog().HasModelOrTierFamily("gemini-4-hydrogen") {
+		t.Fatal("HasModelOrTierFamily(gemini-4-hydrogen) should be true when gemini-4-hydrogen-tiered-xhigh is present")
+	}
+}
+
+func TestFetchAvailableModels_MergesAcrossAccountsAndTracksPlanDisabled(t *testing.T) {
+	resetCatalog(t)
+	seedAccounts(t, catalogAccount("a-free@example.com"), catalogAccount("b-pro@example.com"))
+	withStubbedHTTPClient(t, roundTripperFunc(func(r *http.Request) (*http.Response, error) {
+		// Distinguish accounts by token? Both have "tok", so use atomic counter or inspect.
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"models":{
+			"claude-opus-5-5-disabled":{"displayName":"Claude Opus 5.5","disabled":true,"tagTitle":"Paid Pro","tagDescription":"Pro only","modelProvider":"MODEL_PROVIDER_ANTHROPIC","maxTokens":1000000,"maxOutputTokens":128000,"supportsThinking":true},
+			"claude-sonnet-5-5":{"displayName":"Claude Sonnet 5.5","modelProvider":"MODEL_PROVIDER_ANTHROPIC","maxTokens":1000000,"maxOutputTokens":128000,"supportsThinking":true}
+		}}`)), Header: http.Header{}}, nil
+	}))
+
+	got, err := globalAccountManager.FetchAvailableModels(true)
+	if err != nil {
+		t.Fatalf("FetchAvailableModels error = %v", err)
+	}
+	if len(got) != 1 || got[0].ID != "claude-sonnet-5-5" || len(got[0].AvailableAccounts) != 2 {
+		t.Fatalf("expected claude-sonnet-5-5 available on both accounts, got %+v", got)
+	}
+	dash := ModelCatalog().GetAllDashboardModels()
+	if len(dash) != 2 {
+		t.Fatalf("expected 2 dashboard models (1 enabled + 1 locked), got %+v", dash)
+	}
+	if dash[0].ID != "claude-opus-5-5" || !dash[0].Disabled || dash[0].TagTitle != "Paid Pro" {
+		t.Fatalf("expected normalized disabled claude-opus-5-5 with Paid Pro tag, got %+v", dash[0])
+	}
+	if gotSonnet := ResolveAutoNativeModel("sonnet"); gotSonnet != "claude-sonnet-5-5" {
+		t.Fatalf("ResolveAutoNativeModel(sonnet) = %q, want claude-sonnet-5-5", gotSonnet)
+	}
+	if gotOpus := ResolveAutoNativeModel("opus"); gotOpus != "" {
+		t.Fatalf("ResolveAutoNativeModel(opus) = %q, want empty when disabled", gotOpus)
+	}
+	if !ModelCatalog().IsLoaded() {
+		t.Fatal("ModelCatalog().IsLoaded() should be true")
+	}
+	if known, avail := ModelCatalog().AccountModelStatus("a-free@example.com", "claude-opus-5-5"); !known || avail {
+		t.Fatalf("expected disabled model on account to report known=true avail=false, got (%v,%v)", known, avail)
+	}
+	if known, avail := ModelCatalog().AccountModelStatus("a-free@example.com", "claude-sonnet-5-5"); !known || !avail {
+		t.Fatalf("expected enabled model without quota field to report known=true avail=true, got (%v,%v)", known, avail)
 	}
 }

@@ -120,6 +120,17 @@ func main() {
 
 	tlsfingerprint.SetMode(serverCfg.TLSFingerprint)
 	logx.LogGateway("[ClaudGravityNext] Google-bound TLS ClientHello: %s", tlsfingerprint.Mode())
+	tiering.SetCatalogModelChecker(func(id string) bool {
+		return accounts.ModelCatalog().HasModelOrTierFamily(id)
+	})
+	tiering.SetExactCatalogModelChecker(func(id string) bool {
+		m, ok := accounts.ModelCatalog().GetModel(id)
+		return ok && !m.Disabled
+	})
+	tiering.SetCatalogLoadedChecker(func() bool {
+		return accounts.ModelCatalog().IsLoaded()
+	})
+	tiering.SetAutoNativeResolver(accounts.ResolveAutoNativeModel)
 	if len(serverCfg.ModelOverrides) > 0 {
 		skipped := tiering.SetFamilyOverrides(serverCfg.ModelOverrides)
 		logx.LogGateway("[ClaudGravityNext] Model overrides: %v (ignored: %v)", serverCfg.ModelOverrides, skipped)
@@ -143,8 +154,10 @@ func main() {
 		logx.LogGateway("[ClaudGravityNext] Warning: initial model catalog fetch failed (retrying in the background): %v", err)
 		go retryModelCatalog()
 	} else {
+		tiering.ReapplyRawOverrides()
 		logx.LogGateway("[ClaudGravityNext] Model catalog loaded (context window / output ceilings)")
 	}
+	go startCatalogAutoRefresh(10 * time.Minute)
 
 	// Composed, not nested: httpapi.NewRouter only ever registers under
 	// "/v1/" (verified by reading router.go — no catch-all of its own), so

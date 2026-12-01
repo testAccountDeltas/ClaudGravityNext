@@ -36,6 +36,7 @@ import (
 	"time"
 
 	"claudgravity/internal/accounts"
+	"claudgravity/internal/accounts/tiering"
 	"claudgravity/internal/logx"
 	"claudgravity/internal/ratelimit"
 	"claudgravity/internal/reqctx"
@@ -176,13 +177,16 @@ func (o *Orchestrator) execute(ctx context.Context, p *reqctx.Params, st *reqctx
 				projectID = acc.ProjectID
 			}
 
-			if (baseModelName == "claude-sonnet-4-6" || baseModelName == "claude-opus-4-6-thinking" || baseModelName == "gpt-oss-120b-medium") && ratelimit.IsNative3PModelExhausted(attemptState.ActiveAccount) {
-				fallback := "gemini-3.8-flash-tiered"
-				if baseModelName == "claude-opus-4-6-thinking" {
-					fallback = "gemini-4-hydrogen-tiered-xhigh"
+			if tiering.IsNative3PUpstream(baseModelName) {
+				knownInCat, availInCat := accounts.ModelCatalog().AccountModelStatus(attemptState.ActiveAccount.Email, baseModelName)
+				if (knownInCat && !availInCat) || (!knownInCat && ratelimit.IsNative3PModelExhausted(attemptState.ActiveAccount)) {
+					fallback := "gemini-3.8-flash-tiered"
+					if strings.Contains(strings.ToLower(baseModelName), "opus") {
+						fallback = "gemini-4-hydrogen-tiered-xhigh"
+					}
+					logx.LogGateway("[#%d] !! Native 3P model %s unavailable/exhausted on selected account %s, remapping to %s", p.RID, baseModelName, acc.Email, fallback)
+					attemptState.ResolvedModelName = fallback
 				}
-				logx.LogGateway("[#%d] !! Native 3P model %s has exhausted quota on selected account %s, remapping to %s", p.RID, baseModelName, acc.Email, fallback)
-				attemptState.ResolvedModelName = fallback
 			}
 		}
 

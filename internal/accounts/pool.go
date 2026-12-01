@@ -148,6 +148,14 @@ func ResetForTest() {
 	globalAccountManager.accounts = make(map[string]*Record)
 	globalAccountManager.authDir = "auths"
 	globalAccountManager.mu.Unlock()
+
+	globalModelCatalog.mu.Lock()
+	globalModelCatalog.fetchedAt = time.Time{}
+	globalModelCatalog.models = nil
+	globalModelCatalog.modelMap = make(map[string]AvailableModelInfo)
+	globalModelCatalog.dashboardModels = nil
+	globalModelCatalog.dashboardMap = make(map[string]AvailableModelInfo)
+	globalModelCatalog.mu.Unlock()
 }
 
 // Broadcaster is implemented by internal/dashboard's WSHub. See this
@@ -335,6 +343,8 @@ func (am *AccountManager) ToggleAccountDisabled(email string, disabled bool) err
 
 	if disabled {
 		globalSelector.UnstickAccount(email)
+	} else {
+		am.TriggerAsyncCatalogRefresh(0)
 	}
 
 	if b := currentBroadcaster(); b != nil {

@@ -87,6 +87,15 @@ func RegisterDashboardRoutes(mux *http.ServeMux, cfgMgr *config.ConfigManager) {
 	mux.HandleFunc("/api/sessions", requireDashboardAuth(cfgMgr, handleAPISessions))
 	mux.HandleFunc("/api/session", requireDashboardAuth(cfgMgr, handleAPISessionDetail))
 	mux.HandleFunc("/api/model-catalog", requireDashboardAuth(cfgMgr, handleAPIModelCatalog))
+	mux.HandleFunc("/api/gateway-models", requireDashboardAuth(cfgMgr, func(w http.ResponseWriter, r *http.Request) {
+		handleAPIGatewayModels(cfgMgr, w, r)
+	}))
+	mux.HandleFunc("/api/gateway-models/refresh", requireDashboardAuth(cfgMgr, func(w http.ResponseWriter, r *http.Request) {
+		handleAPIGatewayModelsRefresh(cfgMgr, w, r)
+	}))
+	mux.HandleFunc("/api/model-overrides", requireDashboardAuth(cfgMgr, func(w http.ResponseWriter, r *http.Request) {
+		handleAPIModelOverrides(cfgMgr, w, r)
+	}))
 	mux.HandleFunc("/api/keys", requireDashboardAuth(cfgMgr, func(w http.ResponseWriter, r *http.Request) {
 		handleAPIKeys(cfgMgr, w, r)
 	}))

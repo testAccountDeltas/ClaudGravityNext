@@ -603,7 +603,7 @@ table.clean-table tr:hover td {
 
 .tree-row-header {
   display: grid;
-  grid-template-columns: 65px 110px 60px 60px 100px 1fr 55px;
+  grid-template-columns: 65px 150px 100px 55px 55px 95px 1fr 50px;
   gap: 8px;
   padding: 4px 12px 4px 28px;
   font-size: 9px;
@@ -653,7 +653,7 @@ table.clean-table tr:hover td {
 .tree-rows { display: flex; flex-direction: column; }
 .tree-row {
   display: grid;
-  grid-template-columns: 65px 110px 60px 60px 100px 1fr 55px;
+  grid-template-columns: 65px 150px 100px 55px 55px 95px 1fr 50px;
   gap: 8px;
   padding: 5px 12px 5px 28px;
   font-size: 11px;
@@ -949,6 +949,10 @@ table.clean-table tr:hover td {
     🔑 API Ключи & Ротация
     <span id="tabCountKeys" class="nav-count">0</span>
   </button>
+  <button class="nav-item" onclick="switchTab('modelsView', this); fetchGatewayModels();">
+    🧠 Модели & Шлюзы
+    <span id="tabCountModels" class="nav-count">0</span>
+  </button>
   <button class="nav-item" onclick="switchTab('artifactsView', this); fetchArtifacts();">
     🧩 Артефакты
     <span id="tabCountArtifacts" class="nav-count">0</span>
@@ -1078,8 +1082,9 @@ table.clean-table tr:hover td {
                 <th style="width:130px;">Сессия</th>
                 <th style="width:140px;">Агент</th>
                 <th style="width:160px;">Аккаунт Google</th>
-                <th style="width:120px;">Модель</th>
-                <th style="width:90px;">TTFT</th>
+                <th style="width:140px;">Модель</th>
+                <th style="width:105px;">Мышление</th>
+                <th style="width:75px;">TTFT</th>
                 <th style="width:115px;">Токены (Вх/Исх)</th>
                 <th style="width:85px;">Кэш</th>
                 <th>Инструменты</th>
@@ -1087,7 +1092,7 @@ table.clean-table tr:hover td {
               </tr>
             </thead>
             <tbody id="logsTableBody">
-              <tr><td colspan="10" style="text-align:center;padding:36px;color:var(--text-dim);">Ожидание запросов от Claude Code...</td></tr>
+              <tr><td colspan="11" style="text-align:center;padding:36px;color:var(--text-dim);">Ожидание запросов от Claude Code...</td></tr>
             </tbody>
           </table>
         </div>
@@ -1136,7 +1141,93 @@ table.clean-table tr:hover td {
   </div>
 
   <!-- ======================================================================
-       VIEW 4: ARTIFACTS
+       VIEW 4: GATEWAY MODELS & OVERRIDES
+       ====================================================================== -->
+  <div id="modelsView" class="view-pane" style="gap:12px;">
+    <div class="main-stream-panel">
+      <div class="stream-toolbar">
+        <div>
+          <div style="font-size:12px;font-weight:600;color:var(--text-bright);">Привязка семейств для <code>claude.exe</code> (<code>server.model_overrides</code>)</div>
+          <div style="font-size:11px;color:var(--text-muted);margin-top:2px;">По умолчанию все семейства идут на Gemini. Здесь можно направить Sonnet / Opus / Haiku на нативный Claude (или <code>auto</code> — брать новейший доступный Claude из пула, иначе Gemini).</div>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <span id="overridesSaveStatus" style="font-size:11px;color:var(--text-muted);"></span>
+          <button id="btnSaveOverrides" onclick="saveModelOverrides()" class="btn btn-sm btn-primary">💾 Сохранить привязку</button>
+        </div>
+      </div>
+      <div style="padding:12px 14px;display:grid;grid-template-columns:repeat(auto-fit, minmax(220px, 1fr));gap:12px;">
+        <div class="form-group">
+          <label class="form-label">Sonnet (claude-sonnet-*)</label>
+          <select id="overrideSonnetSelect" class="form-control">
+            <option value="">По умолчанию (gemini-3.8-flash-tiered · бюджет по effort)</option>
+            <option value="auto">auto — Авто (доступный нативный Claude, иначе Gemini)</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Opus (claude-opus-*)</label>
+          <select id="overrideOpusSelect" class="form-control">
+            <option value="">По умолчанию (gemini-4-hydrogen · выбор тира по effort)</option>
+            <option value="auto">auto — Авто (доступный нативный Claude, иначе Gemini)</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Fable (claude-fable-*)</label>
+          <select id="overrideFableSelect" class="form-control">
+            <option value="">По умолчанию (gemini-3.8-flash-tiered · бюджет по effort)</option>
+            <option value="auto">auto — Авто (доступный нативный Claude, иначе Gemini)</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Haiku (claude-haiku-*)</label>
+          <select id="overrideHaikuSelect" class="form-control">
+            <option value="">По умолчанию (gemini-2.5-flash)</option>
+            <option value="auto">auto — Авто (доступный нативный Claude, иначе Gemini)</option>
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <div class="main-stream-panel" style="flex:1;">
+      <div class="stream-toolbar">
+        <div class="filter-tabs">
+          <button class="filter-btn model-filter-btn active" onclick="setModelFilter('all', this)">Все</button>
+          <button class="filter-btn model-filter-btn" onclick="setModelFilter('enabled', this)">Доступные сейчас</button>
+          <button class="filter-btn model-filter-btn" onclick="setModelFilter('claude', this)">Claude / 3P</button>
+          <button class="filter-btn model-filter-btn" onclick="setModelFilter('gemini', this)">Gemini</button>
+          <button class="filter-btn model-filter-btn" onclick="setModelFilter('locked', this)">Требуют Pro/Ultra</button>
+        </div>
+        <div style="display:flex;align-items:center;gap:10px;">
+          <label style="display:inline-flex;align-items:center;gap:5px;font-size:11px;color:var(--text-muted);cursor:pointer;">
+            <input type="checkbox" id="groupTiersCheckbox" checked onchange="renderGatewayModels()">
+            Группировать тиры (effort)
+          </label>
+          <span id="catalogFetchedAt" style="font-size:11px;color:var(--text-dim);font-family:var(--font-mono);">Обновление: —</span>
+          <button id="btnRefreshCatalog" onclick="refreshGatewayModels()" class="btn btn-sm btn-ghost">🔄 Обновить из Google</button>
+        </div>
+      </div>
+      <div class="table-container">
+        <table class="clean-table">
+          <thead>
+            <tr>
+              <th>ID модели</th>
+              <th>Название</th>
+              <th>Провайдер</th>
+              <th>Статус в пуле</th>
+              <th>Контекст / Вывод</th>
+              <th>Thinking</th>
+              <th style="text-align:right;">Квота</th>
+            </tr>
+          </thead>
+          <tbody id="gatewayModelsTableBody">
+            <tr><td colspan="7" style="text-align:center;padding:32px;color:var(--text-dim);">Загрузка каталога моделей...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================================================================
+       VIEW 5: ARTIFACTS
        ====================================================================== -->
   <div id="artifactsView" class="view-pane">
     <div class="main-stream-panel" style="flex:1;">
@@ -1211,18 +1302,10 @@ table.clean-table tr:hover td {
       <div class="form-group">
         <label class="form-label">Модель по умолчанию</label>
         <select id="keyModelSelect" class="form-control">
-          <optgroup label="Google Gemini">
-            <option value="gemini-2.5-flash" selected>gemini-2.5-flash (быстрая, огромная квота)</option>
-            <option value="gemini-4-hydrogen-tiered-xhigh">gemini-4-hydrogen-tiered-xhigh (флагман Opus / XHigh)</option>
-            <option value="gemini-4-hydrogen-high">gemini-4-hydrogen-high (высокие рассуждения)</option>
-            <option value="gemini-3.8-flash-tiered">gemini-3.8-flash-tiered (автоматический тиринг)</option>
-            <option value="gemini-2.5-flash-thinking">gemini-2.5-flash-thinking (рассуждения)</option>
-            <option value="gemini-2.5-pro">gemini-2.5-pro (глубокие рассуждения)</option>
+          <optgroup id="keyModalGeminiOptGroup" label="Google Gemini (Шлюз)">
+            <option value="gemini-2.5-flash" selected>gemini-2.5-flash (загрузка каталога...)</option>
           </optgroup>
-          <optgroup label="Claude & 3P (Antigravity)">
-            <option value="claude-sonnet-4-6">claude-sonnet-4-6 (Нативный Sonnet)</option>
-            <option value="claude-opus-4-6-thinking">claude-opus-4-6-thinking (Нативный Opus)</option>
-            <option value="gpt-oss-120b-medium">gpt-oss-120b-medium</option>
+          <optgroup id="keyModal3POptGroup" label="Claude & 3P (Шлюз)">
           </optgroup>
         </select>
       </div>
@@ -1255,6 +1338,11 @@ let accounts = [];
 let sessions = [];
 let logs = [];
 let keys = {};
+let gatewayModels = [];
+let gatewayOverrides = {};
+let gatewayNativeTargets = [];
+let catalogFetchedAt = '';
+let activeModelFilter = 'all';
 let selectedSessionId = '';
 let activeFilter = 'all';
 let autoScroll = true;
@@ -1326,6 +1414,27 @@ function onWSEvent(msg) {
           renderLogs(logs);
         }
         if (msg.data.stats) renderStats(msg.data.stats);
+        if (msg.data.dashboard_catalog && msg.data.dashboard_catalog.length > 0) {
+          applyGatewayCatalogData(msg.data.dashboard_catalog);
+        } else if (msg.data.catalog && msg.data.catalog.length > 0) {
+          applyGatewayCatalogData(msg.data.catalog);
+        }
+      }
+      break;
+
+    case 'catalog:update':
+      if (msg.data) {
+        applyGatewayCatalogData(msg.data, new Date().toISOString());
+      }
+      break;
+
+    case 'overrides:update':
+      if (msg.data) {
+        if (msg.data.native_targets) gatewayNativeTargets = msg.data.native_targets;
+        if (msg.data.configured_overrides || msg.data.overrides) {
+          gatewayOverrides = msg.data.configured_overrides || msg.data.overrides || {};
+          renderModelOverrides();
+        }
       }
       break;
 
@@ -1479,7 +1588,7 @@ function appendLiveLog(item) {
 function renderLogs(logsList) {
   const tbody = document.getElementById('logsTableBody');
   if (!logsList || logsList.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="10" style="text-align:center;padding:36px;color:var(--text-dim);">Логи отсутствуют...</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="11" style="text-align:center;padding:36px;color:var(--text-dim);">Логи отсутствуют...</td></tr>';
     return;
   }
 
@@ -1490,6 +1599,21 @@ function renderLogs(logsList) {
 
   applyLogsFilter();
   updateSubagentsSummary();
+}
+
+function formatThinkingLimit(budget, effort) {
+  const eff = effort ? String(effort).toLowerCase() : '';
+  const effSuffix = eff ? ` · ${eff}` : '';
+  if (budget === undefined || budget === null || budget === -2) {
+    return '<span style="color:var(--text-dim);">—</span>';
+  }
+  if (budget === -1) {
+    return `<span class="tag-badge subagent" title="ModeAuto: адаптивный бюджет мышления (-1)">auto${escapeHtml(effSuffix)}</span>`;
+  }
+  if (budget === 0) {
+    return `<span class="tag-badge" style="color:var(--text-dim);" title="Мышление отключено (thinkingBudget: 0)">off${escapeHtml(effSuffix)}</span>`;
+  }
+  return `<span class="tag-badge ok" title="Лимит thinkingBudget: ${budget} токенов">${formatCompactTokens(budget)}${escapeHtml(effSuffix)}</span>`;
 }
 
 function buildLogRow(item, isNew) {
@@ -1533,6 +1657,7 @@ function buildLogRow(item, isNew) {
     <td>${agentBadge}</td>
     <td class="mono-val" style="color:var(--text-muted);">${escapeHtml(item.account || '-')}</td>
     <td class="mono-val" style="color:var(--text-muted);">${escapeHtml(item.model || '-')}</td>
+    <td class="mono-val">${formatThinkingLimit(item.thinking_budget, item.effort)}</td>
     <td class="mono-val"><span style="color:var(--status-warn);">${fmtSec(item.ttft_ms)}</span></td>
     <td class="mono-val">${item.in_tokens} / <span style="color:var(--badge-subagent-text);">${item.out_tokens}</span></td>
     <td class="mono-val" style="color:${cacheColor};">${cachePct}</td>
@@ -1667,7 +1792,8 @@ function renderTreeRows(items) {
     return `
       <div class="tree-row" data-agent="${agentAttr}" data-error="${isErr ? '1' : '0'}">
         <span class="mono-val" style="color:var(--text-dim);">${timeStr}</span>
-        <span class="mono-val" style="color:var(--text-muted);">${escapeHtml(r.model || '-')}</span>
+        <span class="mono-val" style="color:var(--text-muted);overflow:hidden;text-overflow:ellipsis;" title="${escapeHtml(r.model || '-')}">${escapeHtml(r.model || '-')}</span>
+        <span class="mono-val">${formatThinkingLimit(r.thinking_budget, r.effort)}</span>
         <span class="mono-val" style="color:var(--status-warn);">${fmtSec(r.ttft_ms)}</span>
         <span class="mono-val">${fmtSec(r.total_dur_ms)}</span>
         <span class="mono-val">${(r.in_tokens || 0).toLocaleString()}/${(r.out_tokens || 0).toLocaleString()}</span>
@@ -1765,7 +1891,7 @@ function renderSessionTree(detail) {
       </div>
 
       <div class="tree-row-header">
-        <span>Время</span><span>Модель</span><span>TTFT</span><span>Длит.</span><span>Токены</span><span>Инструменты</span><span style="text-align:right;">Статус</span>
+        <span>Время</span><span>Модель</span><span>Мышление</span><span>TTFT</span><span>Длит.</span><span>Токены</span><span>Инструменты</span><span style="text-align:right;">Статус</span>
       </div>
 
       <div id="treeNoResults" style="display:none;text-align:center;padding:24px;color:var(--text-dim);">Нет ходов, подходящих под текущий фильтр</div>
@@ -2239,12 +2365,360 @@ function renderStats(stats) {
   }
 }
 
+function fetchGatewayModels() {
+  fetch('/api/gateway-models')
+    .then(r => r.json())
+    .then(data => {
+      if (!data) return;
+      if (data.native_targets) gatewayNativeTargets = data.native_targets;
+      if (data.configured_overrides || data.overrides) {
+        gatewayOverrides = data.configured_overrides || data.overrides || {};
+      }
+      applyGatewayCatalogData(data.models || [], data.fetched_at || '');
+      renderModelOverrides();
+    })
+    .catch(err => console.error('Error fetching gateway models:', err));
+}
+
+function refreshGatewayModels() {
+  const btn = document.getElementById('btnRefreshCatalog');
+  if (btn) {
+    btn.disabled = true;
+    btn.innerText = '⏳ Обновление...';
+  }
+  fetch('/api/gateway-models/refresh', { method: 'POST' })
+    .then(r => r.json().then(data => ({ ok: r.ok, data })))
+    .then(({ ok, data }) => {
+      if (data) {
+        if (data.native_targets) gatewayNativeTargets = data.native_targets;
+        if (data.configured_overrides || data.overrides) {
+          gatewayOverrides = data.configured_overrides || data.overrides || {};
+        }
+        applyGatewayCatalogData(data.models || [], data.fetched_at || '');
+        renderModelOverrides();
+      }
+      if (!ok && data && data.error) {
+        alert('Не удалось обновить каталог из Google: ' + data.error);
+      }
+    })
+    .catch(err => alert('Сетевая ошибка обновления каталога: ' + err))
+    .finally(() => {
+      if (btn) {
+        btn.disabled = false;
+        btn.innerText = '🔄 Обновить из Google';
+      }
+    });
+}
+
+function parseTierSuffix(id) {
+  const m = String(id || '').match(/^(.+?)-(tiered(?:-(?:low|medium|high|xhigh))?|low|medium|high|xhigh)$/);
+  if (!m) return null;
+  return { base: m[1], tier: m[2] };
+}
+
+function groupTieredModels(modelsList) {
+  const byBase = new Map();
+  const standalone = [];
+
+  for (const m of modelsList) {
+    const parsed = parseTierSuffix(m.id);
+    if (!parsed) {
+      standalone.push({ ...m, tiers: null });
+      continue;
+    }
+    if (!byBase.has(parsed.base)) byBase.set(parsed.base, []);
+    byBase.get(parsed.base).push({ model: m, tier: parsed.tier });
+  }
+
+  const out = [...standalone];
+  for (const [base, entries] of byBase.entries()) {
+    if (entries.length < 2) {
+      for (const e of entries) out.push({ ...e.model, tiers: null });
+      continue;
+    }
+    const order = ['low', 'medium', 'high', 'xhigh', 'tiered', 'tiered-low', 'tiered-medium', 'tiered-high', 'tiered-xhigh'];
+    entries.sort((a, b) => {
+      const ia = order.indexOf(a.tier);
+      const ib = order.indexOf(b.tier);
+      return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+    });
+    const rep = entries.find(e => !e.model.disabled && e.tier.startsWith('tiered'))
+      || entries.find(e => !e.model.disabled)
+      || entries[0];
+    const cleanName = (rep.model.display_name || base)
+      .replace(/\s*\((?:Low|Medium|High|XHigh|Tiered)\)\s*$/i, '')
+      .trim();
+    out.push({
+      ...rep.model,
+      id: base,
+      display_name: cleanName === base ? base : cleanName,
+      disabled: entries.every(e => !!e.model.disabled),
+      tiers: entries.map(e => e.tier),
+    });
+  }
+  out.sort((a, b) => (a.id || '').localeCompare(b.id || ''));
+  return out;
+}
+
+function applyGatewayCatalogData(modelsList, fetchedAt) {
+  gatewayModels = Array.isArray(modelsList) ? modelsList : [];
+  if (fetchedAt) catalogFetchedAt = fetchedAt;
+  const enabledCount = gatewayModels.filter(m => !m.disabled).length;
+  const badge = document.getElementById('tabCountModels');
+  if (badge) badge.innerText = enabledCount > 0 ? enabledCount : gatewayModels.length;
+
+  const tsEl = document.getElementById('catalogFetchedAt');
+  if (tsEl) {
+    tsEl.innerText = catalogFetchedAt
+      ? ('Обновлено: ' + fmtResetFull(catalogFetchedAt) + ' (авто 10м)')
+      : 'Обновление: авто 10м';
+  }
+  syncKeyModalModels();
+  renderGatewayModels();
+}
+
+function setModelFilter(filter, btn) {
+  activeModelFilter = filter;
+  document.querySelectorAll('.model-filter-btn').forEach(b => b.classList.remove('active'));
+  if (btn) btn.classList.add('active');
+  renderGatewayModels();
+}
+
+function renderGatewayModels() {
+  const tbody = document.getElementById('gatewayModelsTableBody');
+  if (!tbody) return;
+  const groupCheckbox = document.getElementById('groupTiersCheckbox');
+  const shouldGroup = !groupCheckbox || groupCheckbox.checked;
+  const sourceList = shouldGroup ? groupTieredModels(gatewayModels) : gatewayModels;
+  const filtered = sourceList.filter(m => {
+    const id = (m.id || '').toLowerCase();
+    const prov = (m.model_provider || '').toLowerCase();
+    const is3P = id.startsWith('claude-') || id.startsWith('gpt-') || prov.includes('anthropic') || prov.includes('openai');
+    if (activeModelFilter === 'enabled') return !m.disabled;
+    if (activeModelFilter === 'locked') return !!m.disabled;
+    if (activeModelFilter === 'claude') return is3P;
+    if (activeModelFilter === 'gemini') return id.startsWith('gemini-') || prov.includes('google');
+    return true;
+  });
+
+  if (filtered.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;padding:32px;color:var(--text-dim);">Нет моделей под выбранный фильтр.</td></tr>';
+    return;
+  }
+
+  let html = '';
+  for (const m of filtered) {
+    const id = m.id || '';
+    const disp = m.display_name || id;
+    let provLabel = m.model_provider || '-';
+    if (provLabel.includes('ANTHROPIC') || id.startsWith('claude-')) provLabel = 'Anthropic';
+    else if (provLabel.includes('GOOGLE') || id.startsWith('gemini-')) provLabel = 'Google';
+    else if (provLabel.includes('OPENAI') || id.startsWith('gpt-')) provLabel = 'OpenAI';
+
+    let statusHtml = '';
+    if (m.disabled) {
+      const reason = m.tag_description || 'Недоступна на текущих аккаунтах';
+      const label = m.tag_title || 'Недоступна';
+      statusHtml = `<span class="tag-badge warn" title="${escapeHtml(reason)}">🔒 ${escapeHtml(label)}</span>`;
+    } else {
+      const accs = Array.isArray(m.available_accounts) ? m.available_accounts : [];
+      const tipLines = accs.map(email => {
+        const st = (m.account_statuses || []).find(s => s.email === email);
+        if (!st) return email;
+        const q = st.has_quota ? (Math.round(st.quota_remaining * 100) + '%') : 'н/д';
+        return `${email}: ${q}`;
+      });
+      const tip = tipLines.length > 0 ? ('Доступна:\n' + tipLines.join('\n')) : 'Доступна в пуле';
+      const cntTxt = accs.length > 0 ? ` (${accs.length} акк.)` : '';
+      statusHtml = `<span class="tag-badge ok" title="${escapeHtml(tip)}">✓ Доступна${cntTxt}</span>`;
+    }
+
+    const ctxStr = m.max_tokens ? formatCompactTokens(m.max_tokens) : '—';
+    const outStr = m.max_output_tokens ? formatCompactTokens(m.max_output_tokens) : '—';
+    let thParts = [];
+    if (m.supports_thinking) {
+      thParts.push(m.supports_adaptive_thinking ? 'Adaptive' : 'Да');
+      if (m.min_thinking_budget > 0) thParts.push(`min ${formatCompactTokens(m.min_thinking_budget)}`);
+      if (m.thinking_budget > 0) thParts.push(`def ${formatCompactTokens(m.thinking_budget)}`);
+    }
+    const thBadge = m.supports_thinking
+      ? `<span class="tag-badge ok">${escapeHtml(thParts.join(' · '))}</span>`
+      : '<span class="tag-badge">Нет</span>';
+
+    let quotaHtml = '<span style="color:var(--text-dim);">—</span>';
+    if (!m.disabled) {
+      if (m.has_quota) {
+        const pct = Math.round((m.quota_remaining || 0) * 100);
+        const resetTxt = m.reset_time ? fmtResetIn(m.reset_time) : '';
+        let qColor = 'var(--status-good)';
+        if (pct <= 15) qColor = 'var(--status-err)';
+        else if (pct <= 45) qColor = 'var(--status-warn)';
+        quotaHtml = `<span style="color:${qColor};font-weight:600;">${pct}%</span>${resetTxt ? `<div style="font-size:9px;color:var(--text-dim);">сброс ${escapeHtml(resetTxt)}</div>` : ''}`;
+      } else {
+        quotaHtml = '<span style="color:var(--text-dim);">н/д</span>';
+      }
+    }
+
+    const tiersHtml = (m.tiers && m.tiers.length > 0)
+      ? `<div style="display:flex;flex-wrap:wrap;gap:3px;margin-top:3px;">${m.tiers.map(t => `<span class="tool-tag">${escapeHtml(t)}</span>`).join('')}</div>`
+      : '';
+
+    html += `
+      <tr>
+        <td class="mono-val" style="color:var(--text-bright);font-weight:600;">${escapeHtml(id)}${tiersHtml}</td>
+        <td>${escapeHtml(disp)}${m.recommended ? ' <span class="tag-badge subagent">rec</span>' : ''}</td>
+        <td><span class="tag-badge">${escapeHtml(provLabel)}</span></td>
+        <td>${statusHtml}</td>
+        <td class="mono-val">${ctxStr} / ${outStr}</td>
+        <td>${thBadge}</td>
+        <td class="mono-val" style="text-align:right;">${quotaHtml}</td>
+      </tr>
+    `;
+  }
+  tbody.innerHTML = html;
+}
+
+function renderModelOverrides() {
+  const familyConfigs = [
+    { fam: 'sonnet', elId: 'overrideSonnetSelect', defLabel: 'По умолчанию (gemini-3.8-flash-tiered · бюджет по effort)' },
+    { fam: 'opus',   elId: 'overrideOpusSelect',   defLabel: 'По умолчанию (gemini-4-hydrogen · выбор тира по effort)' },
+    { fam: 'fable',  elId: 'overrideFableSelect',  defLabel: 'По умолчанию (gemini-3.8-flash-tiered · бюджет по effort)' },
+    { fam: 'haiku',  elId: 'overrideHaikuSelect',  defLabel: 'По умолчанию (gemini-2.5-flash)' },
+  ];
+
+  const grouped = groupTieredModels(gatewayModels);
+  const liveById = {};
+  grouped.forEach(m => { liveById[m.id] = m; });
+  gatewayModels.forEach(m => { if (!liveById[m.id]) liveById[m.id] = m; });
+
+  const candidates = new Set();
+  grouped.forEach(m => {
+    if (m.id && !m.id.startsWith('tab_')) candidates.add(m.id);
+  });
+  Object.values(gatewayOverrides || {}).forEach(v => {
+    if (v && v !== 'auto') candidates.add(v);
+  });
+
+  familyConfigs.forEach(cfg => {
+    const sel = document.getElementById(cfg.elId);
+    if (!sel) return;
+    const currentVal = (gatewayOverrides && gatewayOverrides[cfg.fam]) ? gatewayOverrides[cfg.fam] : '';
+    let html = `<option value="">${escapeHtml(cfg.defLabel)}</option>`;
+    html += `<option value="auto">auto — Авто (доступный нативный Claude, иначе Gemini)</option>`;
+
+    const sorted = Array.from(candidates).sort();
+    sorted.forEach(id => {
+      const meta = liveById[id];
+      let note = ' [нет в каталоге шлюза]';
+      if (meta) {
+        const limits = (meta.max_tokens || meta.max_output_tokens)
+          ? ` ${formatCompactTokens(meta.max_tokens || 0)}/${formatCompactTokens(meta.max_output_tokens || 0)}`
+          : '';
+        const tierNote = (meta.tiers && meta.tiers.length > 0) ? ' · по effort' : '';
+        if (meta.disabled) {
+          note = ` [🔒 ${meta.tag_title || 'недоступна'}${limits}]`;
+        } else {
+          const q = meta.has_quota ? ` · ${Math.round((meta.quota_remaining || 0) * 100)}%` : '';
+          note = ` [✓ доступна${tierNote}${limits}${q}]`;
+        }
+      }
+      html += `<option value="${escapeHtml(id)}">${escapeHtml(id + note)}</option>`;
+    });
+    sel.innerHTML = html;
+    sel.value = currentVal;
+  });
+}
+
+function saveModelOverrides() {
+  const payload = {
+    overrides: {
+      sonnet: (document.getElementById('overrideSonnetSelect') || {}).value || '',
+      opus:   (document.getElementById('overrideOpusSelect')   || {}).value || '',
+      fable:  (document.getElementById('overrideFableSelect')  || {}).value || '',
+      haiku:  (document.getElementById('overrideHaikuSelect')  || {}).value || '',
+    }
+  };
+  const btn = document.getElementById('btnSaveOverrides');
+  const statusEl = document.getElementById('overridesSaveStatus');
+  if (btn) btn.disabled = true;
+  fetch('/api/model-overrides', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  })
+    .then(r => r.json().then(data => ({ ok: r.ok, data })))
+    .then(({ ok, data }) => {
+      if (!ok) {
+        if (statusEl) {
+          statusEl.style.color = 'var(--status-err)';
+          statusEl.innerText = data.error || 'Ошибка сохранения';
+        }
+        return;
+      }
+      gatewayOverrides = data.configured_overrides || data.overrides || {};
+      renderModelOverrides();
+      if (statusEl) {
+        statusEl.style.color = 'var(--status-good)';
+        statusEl.innerText = '✓ Сохранено в config.json и применено';
+        setTimeout(() => { if (statusEl) statusEl.innerText = ''; }, 4000);
+      }
+    })
+    .catch(err => {
+      if (statusEl) {
+        statusEl.style.color = 'var(--status-err)';
+        statusEl.innerText = 'Сетевая ошибка: ' + err;
+      }
+    })
+    .finally(() => {
+      if (btn) btn.disabled = false;
+    });
+}
+
+function syncKeyModalModels() {
+  const gemGrp = document.getElementById('keyModalGeminiOptGroup');
+  const tpGrp = document.getElementById('keyModal3POptGroup');
+  if (!gemGrp || !tpGrp || gatewayModels.length === 0) return;
+
+  const sel = document.getElementById('keyModelSelect');
+  const prevVal = sel ? sel.value : '';
+  const gemOpts = [];
+  const tpOpts = [];
+
+  groupTieredModels(gatewayModels).forEach(m => {
+    const id = m.id || '';
+    const lower = id.toLowerCase();
+    if (!id || lower.startsWith('tab_')) return;
+    const limits = (m.max_tokens || m.max_output_tokens)
+      ? `${formatCompactTokens(m.max_tokens || 0)}/${formatCompactTokens(m.max_output_tokens || 0)}`
+      : '';
+    const tierNote = (m.tiers && m.tiers.length > 0) ? 'по effort' : '';
+    const state = m.disabled
+      ? `🔒 ${m.tag_title || 'недоступна'}`
+      : (m.has_quota ? `${Math.round((m.quota_remaining || 0) * 100)}%` : 'доступна');
+    const details = [m.display_name && m.display_name !== id ? m.display_name : '', tierNote, limits, state].filter(Boolean).join(' · ');
+    const optHtml = `<option value="${escapeHtml(id)}">${escapeHtml(id)}${details ? ' (' + escapeHtml(details) + ')' : ''}</option>`;
+    if (lower.startsWith('gemini-') || (m.model_provider || '').toLowerCase().includes('google')) {
+      if (!m.disabled) gemOpts.push(optHtml);
+    } else {
+      tpOpts.push(optHtml);
+    }
+  });
+
+  if (gemOpts.length > 0) gemGrp.innerHTML = gemOpts.join('');
+  tpGrp.innerHTML = tpOpts.join('');
+  if (sel && prevVal && Array.from(sel.options).some(o => o.value === prevVal)) {
+    sel.value = prevVal;
+  }
+}
+
 connectWS();
 fetchAPIKeys();
+fetchGatewayModels();
 fetchArtifacts();
-// Auto-refresh quotas every 2 minutes while dashboard is open in browser
+// Auto-refresh quotas and model catalog every 2 minutes while dashboard is open in browser
 setInterval(() => {
   fetch('/api/refresh-quotas').catch(() => {});
+  fetchGatewayModels();
 }, 120000);
 </script>
 </body>

@@ -48,14 +48,19 @@ func TestInitLogStore_MigratesOldSchemaWithoutInstanceID(t *testing.T) {
 	if err := InitLogStore(path); err != nil {
 		t.Fatalf("InitLogStore on old schema: %v", err)
 	}
-	Add(RequestLog{Account: "new@example.com", SessionID: "s-new", Model: "m", InstanceID: "inst-1", KeyMasked: "k"})
+	Add(RequestLog{Account: "new@example.com", SessionID: "s-new", Model: "m", InstanceID: "inst-1", KeyMasked: "k", ThinkingBudget: -1, Effort: "xhigh"})
 	logs, _ := Query("", "", "", "", false, 10)
 	got := map[string]string{}
+	gotBudget := map[string]int{}
 	for _, l := range logs {
 		got[l.Account] = l.InstanceID
+		gotBudget[l.Account] = l.ThinkingBudget
 	}
 	if len(got) != 2 || got["legacy@example.com"] != "" || got["new@example.com"] != "inst-1" {
 		t.Fatalf("migration lost data or the new column: %v", got)
+	}
+	if gotBudget["legacy@example.com"] != -2 || gotBudget["new@example.com"] != -1 {
+		t.Fatalf("unexpected thinking_budget after migration: %v", gotBudget)
 	}
 }
 

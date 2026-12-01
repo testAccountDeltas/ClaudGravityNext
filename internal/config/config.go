@@ -167,3 +167,34 @@ func (cm *ConfigManager) GetServerConfig() ServerConfig {
 	defer cm.mu.RUnlock()
 	return cm.cfg.Server
 }
+
+// UpdateModelOverrides replaces server.model_overrides in memory and persists
+// the updated config.json atomically to disk.
+func (cm *ConfigManager) UpdateModelOverrides(overrides map[string]string) error {
+	cm.mu.Lock()
+	if len(overrides) == 0 {
+		cm.cfg.Server.ModelOverrides = nil
+	} else {
+		next := make(map[string]string, len(overrides))
+		for k, v := range overrides {
+			if k != "" && v != "" {
+				next[k] = v
+			}
+		}
+		if len(next) == 0 {
+			cm.cfg.Server.ModelOverrides = nil
+		} else {
+			cm.cfg.Server.ModelOverrides = next
+		}
+	}
+	data, err := json.MarshalIndent(cm.cfg, "", "  ")
+	path := cm.path
+	cm.mu.Unlock()
+	if err != nil {
+		return err
+	}
+	if path == "" {
+		return nil
+	}
+	return atomicWriteFile(path, data)
+}

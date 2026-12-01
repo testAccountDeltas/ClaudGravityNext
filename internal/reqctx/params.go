@@ -63,6 +63,12 @@ type Params struct {
 	// caps VISIBLE output only; see internal/stream/visiblecap.go.
 	MaxTokens int64
 
+	// ThinkingBudget and Effort record the effective thinking limit resolved
+	// for this request (-1 = auto/ModeAuto, 0 = off, >0 = token budget) and
+	// the client's requested effort level, for requestlog/dashboard display.
+	ThinkingBudget int
+	Effort         string
+
 	StopSequences        []string
 	PrefillText          string
 	ArtifactViewerURL    string

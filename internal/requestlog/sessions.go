@@ -250,6 +250,7 @@ func (s *SQLiteLogStore) GetSessionDetail(sessionID string) (*SessionSummary, []
 	SELECT
 		id, timestamp, client_key, key_masked, account, session_id,
 		agent_key, agent_type, subagent_name, instance_id, model,
+		thinking_budget, effort,
 		ttft_ms, total_dur_ms, in_tokens, out_tokens, cache_read_tokens,
 		cache_hit_rate, tools_json, was_panicked, shrunk, error, status
 	FROM request_logs
@@ -271,6 +272,7 @@ func (s *SQLiteLogStore) GetSessionDetail(sessionID string) (*SessionSummary, []
 		err := rows.Scan(
 			&item.ID, &item.Timestamp, &item.Key, &item.KeyMasked, &item.Account, &item.SessionID,
 			&item.AgentKey, &item.AgentType, &item.SubagentName, &item.InstanceID, &item.Model,
+			&item.ThinkingBudget, &item.Effort,
 			&item.TTFT, &item.TotalDur, &item.InTokens, &item.OutTokens, &item.CacheReadTokens,
 			&item.CacheHitRate, &toolsJSON, &wasPanickedInt, &shrunkInt, &item.Error, &item.Status,
 		)

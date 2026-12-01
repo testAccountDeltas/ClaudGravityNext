@@ -13,7 +13,10 @@
 package httpapi
 
 import (
+	"strings"
+
 	"claudgravity/internal/accounts"
+	"claudgravity/internal/accounts/tiering"
 	"claudgravity/internal/logx"
 	"claudgravity/internal/ratelimit"
 
@@ -23,7 +26,7 @@ import (
 
 func remapExhaustedNative3PModel(rid uint64, convAnchor string, bodyBytes []byte) []byte {
 	reqModel := gjson.GetBytes(bodyBytes, "model").String()
-	if reqModel != "claude-sonnet-4-6" && reqModel != "claude-opus-4-6-thinking" && reqModel != "gpt-oss-120b-medium" {
+	if !tiering.WillRouteToNative3P(reqModel) {
 		return bodyBytes
 	}
 	peekEmail := accounts.GlobalSelector().GetAffinityAccount(convAnchor)
@@ -31,11 +34,25 @@ func remapExhaustedNative3PModel(rid uint64, convAnchor string, bodyBytes []byte
 		return bodyBytes
 	}
 	peekAcc, ok := accounts.Manager().GetAccount(peekEmail)
-	if !ok || !ratelimit.IsNative3PModelExhausted(peekAcc) {
+	if !ok {
+		return bodyBytes
+	}
+	targetModel := reqModel
+	if fam := tiering.ModelFamily(tiering.NormalizeModelID(reqModel)); fam != "" {
+		if ov := tiering.GetFamilyOverrides()[fam]; ov != "" && ov != "auto" {
+			targetModel = ov
+		}
+	}
+	knownInCat, availInCat := accounts.ModelCatalog().AccountModelStatus(peekEmail, targetModel)
+	if knownInCat {
+		if availInCat {
+			return bodyBytes
+		}
+	} else if !ratelimit.IsNative3PModelExhausted(peekAcc) {
 		return bodyBytes
 	}
 	fallback := "gemini-3.8-flash-tiered"
-	if reqModel == "claude-opus-4-6-thinking" {
+	if strings.Contains(strings.ToLower(reqModel), "opus") {
 		fallback = "gemini-4-hydrogen-tiered-xhigh"
 	}
 	patched, err := sjson.SetBytes(bodyBytes, "model", fallback)
