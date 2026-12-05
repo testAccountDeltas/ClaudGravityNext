@@ -42,7 +42,7 @@ func runNonStreamingAttempt(baseCtx context.Context, p *reqctx.Params, st *reqct
 		return false, http.StatusInternalServerError, fmt.Errorf("failed to create upstream request: %w", err)
 	}
 	upReq.Header.Set("Content-Type", "application/json")
-	upReq.Header.Set("Accept", "application/json")
+	// real agy does not send an Accept header on upstream CloudCode calls
 	if st.BearerToken != "" {
 		upReq.Header.Set("Authorization", "Bearer "+st.BearerToken)
 	}

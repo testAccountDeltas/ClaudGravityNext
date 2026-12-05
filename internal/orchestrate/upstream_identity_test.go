@@ -36,17 +36,10 @@ func TestUpstreamIdentity_GenerationCallLooksLikeTheAntigravityClient(t *testing
 		if hdr.Get("User-Agent") != accounts.AntigravityUserAgent {
 			t.Errorf("stream=%v: User-Agent = %q", streaming, hdr.Get("User-Agent"))
 		}
-		for _, h := range []string{"X-Goog-Api-Client", "Client-Metadata", "X-Goog-User-Project", "Origin", "Referer"} {
+		for _, h := range []string{"X-Goog-Api-Client", "Client-Metadata", "X-Goog-User-Project", "Origin", "Referer", "Accept"} {
 			if hdr.Get(h) != "" {
 				t.Errorf("stream=%v: header %s must not be sent (%q)", streaming, h, hdr.Get(h))
 			}
-		}
-		wantAccept := "application/json"
-		if streaming {
-			wantAccept = "text/event-stream"
-		}
-		if hdr.Get("Accept") != wantAccept {
-			t.Errorf("stream=%v: Accept = %q, want %q", streaming, hdr.Get("Accept"), wantAccept)
 		}
 		for _, path := range []string{"request.safetySettings", "request.generationConfig.maxOutputTokens", "safetySettings"} {
 			if gjson.Get(body, path).Exists() {

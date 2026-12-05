@@ -13,14 +13,9 @@ import (
 	"claudgravity/internal/accounts"
 )
 
-// accountsDashboardStaleAfter is how old an account's quota snapshot can get
-// before a dashboard poll opportunistically refreshes it in the background.
-// Deliberately NOT a standalone server-side ticker: nothing needs this data
-// fresh except a human actually looking at the dashboard right now, and the
-// dashboard already polls this endpoint every 15s on its own — piggybacking
-// here means zero extra Google API calls while nobody has the page open.
-const accountsDashboardStaleAfter = 2 * time.Minute
-
+// handleAPIAccounts lists or deletes pool accounts. Listing only reads what
+// the process already holds: viewing the dashboard never calls Google. Quotas
+// are refreshed explicitly, through handleAPIRefreshQuotas.
 func handleAPIAccounts(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodDelete {
 		email := r.URL.Query().Get("email")
@@ -38,9 +33,6 @@ func handleAPIAccounts(w http.ResponseWriter, r *http.Request) {
 	}
 
 	list := accounts.Manager().GetAccounts()
-	for _, acc := range list {
-		accounts.Manager().TriggerAsyncQuotaRefresh(acc.Email, accountsDashboardStaleAfter)
-	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(list)
 }

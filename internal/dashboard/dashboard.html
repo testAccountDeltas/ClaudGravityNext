@@ -2715,11 +2715,9 @@ connectWS();
 fetchAPIKeys();
 fetchGatewayModels();
 fetchArtifacts();
-// Auto-refresh quotas and model catalog every 2 minutes while dashboard is open in browser
-setInterval(() => {
-  fetch('/api/refresh-quotas').catch(() => {});
-  fetchGatewayModels();
-}, 120000);
+// Re-read the gateway's cached model list. This does not call Google; quotas
+// are refreshed only by the explicit button.
+setInterval(fetchGatewayModels, 120000);
 </script>
 </body>
 </html>

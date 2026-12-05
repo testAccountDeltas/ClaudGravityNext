@@ -84,9 +84,6 @@ func buildGatewayModelsPayload(cfgMgr *config.ConfigManager) gatewayModelsRespon
 }
 
 func handleAPIGatewayModels(cfgMgr *config.ConfigManager, w http.ResponseWriter, r *http.Request) {
-	if len(accounts.Manager().GetAccounts()) > 0 {
-		accounts.Manager().TriggerAsyncCatalogRefresh(10 * time.Minute)
-	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(buildGatewayModelsPayload(cfgMgr))
 }

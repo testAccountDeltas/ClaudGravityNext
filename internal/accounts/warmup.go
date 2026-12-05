@@ -68,7 +68,6 @@ func (am *AccountManager) WarmupSingleAccount(ctx context.Context, email string)
 		}
 		req.Header.Set("Authorization", "Bearer "+token)
 		req.Header.Set("Content-Type", "application/json")
-		req.Header.Set("Accept", "application/json")
 		req.Header.Set("User-Agent", AntigravityUserAgent)
 
 		resp, err := httpClient().Do(req)

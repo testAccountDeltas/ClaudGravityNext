@@ -40,7 +40,7 @@ var (
 	// the full Hydrogen catalog and shared quota summary). config.json's
 	// server.antigravity_user_agent overrides this at startup
 	// (InitAccountManager) if set, so it can be bumped without recompiling.
-	AntigravityUserAgent = "antigravity/cli/2.17.0"
+	AntigravityUserAgent = "antigravity/cli/1.5.25 (aidev_client; os_type=windows; arch=amd64; cl=1036773067; auth_method=consumer)"
 )
 
 const (
