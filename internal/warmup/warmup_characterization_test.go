@@ -6,6 +6,7 @@ package warmup
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/tidwall/gjson"
@@ -82,8 +83,10 @@ func TestWrapAntigravityPayload_StructureAndDefaults(t *testing.T) {
 		t.Fatalf("requestType must be omitted, got %v", v["requestType"])
 	}
 	reqID, _ := v["requestId"].(string)
-	if len(reqID) < len("agent-") || reqID[:6] != "agent-" {
-		t.Fatalf("requestId must be prefixed with agent-, got %q", reqID)
+	// format: "agent/<convo-seg>/<ts-ms>/<uuid>/1"
+	parts := strings.SplitN(reqID, "/", 5)
+	if len(parts) != 5 || parts[0] != "agent" {
+		t.Fatalf("requestId must be in cascade format agent/<convo>/<ts>/<uuid>/1, got %q", reqID)
 	}
 	sessionID := gjson.GetBytes(wrapped, "request.sessionId").String()
 	if sessionID == "" {

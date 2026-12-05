@@ -50,7 +50,7 @@ func TestUpstreamIdentity_GenerationCallLooksLikeTheAntigravityClient(t *testing
 			t.Errorf("stream=%v: the system instruction must be spelled systemInstruction on the wire: %.300s", streaming, body)
 		}
 		if gjson.Get(body, "userAgent").String() != "antigravity" ||
-			!strings.HasPrefix(gjson.Get(body, "requestId").String(), "agent-") || gjson.Get(body, "request.sessionId").String() == "" {
+			!strings.HasPrefix(gjson.Get(body, "requestId").String(), "agent/") || gjson.Get(body, "request.sessionId").String() == "" {
 			t.Errorf("stream=%v: the Antigravity envelope is incomplete: %.200s", streaming, body)
 		}
 		// requestType must be ABSENT (not "agent"): the real Antigravity IDE

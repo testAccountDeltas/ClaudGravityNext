@@ -4,7 +4,9 @@
 package warmup
 
 import (
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/tidwall/gjson"
 	"github.com/tidwall/sjson"
@@ -69,10 +71,23 @@ func WrapAntigravityPayload(modelName string, payload []byte, projectID string, 
 	// already names. Forced tool_choice already has an independent
 	// enforcement path (the system-prompt text duplication in
 	// translate/system.go, §3.6) that does not depend on this field.
+	// Derive stable session ID early so it can be reused for both
+	// request.sessionId and the conversation-segment of requestId.
+	sessionID := sessionkey.GenerateStableSessionID(payload, generation, fallbackSessionKey)
+	// requestId format matches the real agy.exe cascade format:
+	// "agent/<convo-seg>/<timestamp-ms>/<uuid>/1"
+	// convo-seg is derived from the stable session key (a large signed integer
+	// rendered as a string); stripping the leading "-" keeps it URL-safe while
+	// remaining stable across all requests in the same conversation.
+	convoSeg := strings.TrimPrefix(sessionID, "-")
+	requestID := "agent/" + convoSeg + "/" +
+		strconv.FormatInt(time.Now().UnixMilli(), 10) + "/" +
+		uuid.NewString() + "/1"
+
 	template := `{"project":"","model":"","userAgent":"antigravity","requestId":"","request":{}}`
 	template, _ = sjson.Set(template, "project", pid)
 	template, _ = sjson.Set(template, "model", modelName)
-	template, _ = sjson.Set(template, "requestId", "agent-"+uuid.NewString())
+	template, _ = sjson.Set(template, "requestId", requestID)
 	template, _ = sjson.SetRaw(template, "request", requestRaw)
 	// The Antigravity client's protobuf-JSON is camelCase throughout; the
 	// gateway's internal Gemini body spells this one key in snake_case.
@@ -88,8 +103,6 @@ func WrapAntigravityPayload(modelName string, payload []byte, projectID string, 
 		template, _ = sjson.Delete(template, "request.generationConfig.maxOutputTokens")
 	}
 
-	// Derive stable session ID for prefix cache
-	sessionID := sessionkey.GenerateStableSessionID(payload, generation, fallbackSessionKey)
 	template, _ = sjson.Set(template, "request.sessionId", sessionID)
 
 	return []byte(template)
