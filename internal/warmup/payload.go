@@ -134,10 +134,9 @@ func WrapAntigravityPayload(modelName string, payload []byte, projectID string, 
 	// captures. model_enum has no confirmed general mapping (only two
 	// points are known: a Gemini model and claude-opus-5-5-medium each got
 	// their own placeholder enum) so the plain model name is kept as a
-	// best-effort stand-in. last_execution_id (present from partway through
-	// a trajectory onward, stable across several calls, then changing) is
-	// still omitted: its real trigger wasn't identifiable from either
-	// capture.
+	// best-effort stand-in. last_execution_id's trigger (a fresh human
+	// request vs. a tool-call-loop continuation) was later confirmed
+	// against a larger capture — see cascade.Info.ExecutionID.
 	usedClaude := strings.Contains(modelName, "claude")
 	usedNonGemini := !strings.Contains(modelName, "gemini")
 	template, _ = sjson.Set(template, "request.labels.cascade_id", casc.CascadeID)
@@ -150,6 +149,9 @@ func WrapAntigravityPayload(modelName string, payload []byte, projectID string, 
 	template, _ = sjson.Set(template, "request.labels.used_claude", strconv.FormatBool(usedClaude))
 	template, _ = sjson.Set(template, "request.labels.used_claude_conservative", strconv.FormatBool(usedClaude))
 	template, _ = sjson.Set(template, "request.labels.used_non_gemini_model", strconv.FormatBool(usedNonGemini))
+	if casc.ExecutionID != "" {
+		template, _ = sjson.Set(template, "request.labels.last_execution_id", casc.ExecutionID)
+	}
 	if opts.SubagentType != "" && casc.RootCascadeID != "" && casc.RootCascadeID != casc.CascadeID {
 		template, _ = sjson.Set(template, "request.labels.parent_cascade_id", casc.RootCascadeID)
 		template, _ = sjson.Set(template, "request.labels.subagent_type", opts.SubagentType)

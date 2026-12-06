@@ -9,6 +9,8 @@ import (
 	"claudgravity/internal/accounts"
 	"claudgravity/internal/cascade"
 	"claudgravity/internal/reqctx"
+
+	"github.com/tidwall/gjson"
 )
 
 // sessionBucketKey is the per-conversation/subagent-instance key shared by
@@ -62,7 +64,7 @@ func resolveCascadeContext(p *reqctx.Params, bucketKey, accountEmail, accessToke
 	if p.InstanceID != "" {
 		parentBucketKey = p.SessionID
 	}
-	casc := cascade.Advance(bucketKey+":"+accountEmail, parentBucketKey+":"+accountEmail)
+	casc := cascade.Advance(bucketKey+":"+accountEmail, parentBucketKey+":"+accountEmail, isFreshUserTurn(p.RawClaudeBody))
 
 	subagentType := ""
 	if casc.CascadeID != casc.RootCascadeID {
@@ -77,4 +79,48 @@ func resolveCascadeContext(p *reqctx.Params, bucketKey, accountEmail, accessToke
 	}
 
 	return casc, subagentType
+}
+
+// isFreshUserTurn reports whether rawClaudeBody's last message is a
+// genuine new human-authored request rather than a tool-call-loop
+// continuation — the signal labels.last_execution_id is minted on,
+// confirmed against a live traffic capture (captures_live_2026-12-06 in
+// the agyCli reference): the real client's execution id changes exactly
+// when the newest content is plain user text (there, literally wrapped in
+// "<USER_REQUEST>...</USER_REQUEST>"), and stays fixed across every
+// subsequent functionCall/functionResponse round-trip and even across
+// injected "<SYSTEM_MESSAGE>" continuations. Claude Code has no such
+// wrapper tag, so the closest analogous signal is content shape: a user
+// turn whose blocks are ALL tool_result is a continuation; anything else
+// (plain text, a string body, images, ...) is treated as a fresh turn.
+// An assistant-authored last message (prefill) is also treated as "not
+// fresh" — it's not a new human request either.
+func isFreshUserTurn(rawClaudeBody []byte) bool {
+	messages := gjson.GetBytes(rawClaudeBody, "messages")
+	if !messages.IsArray() {
+		return true
+	}
+	all := messages.Array()
+	if len(all) == 0 {
+		return true
+	}
+	last := all[len(all)-1]
+	if last.Get("role").String() != "user" {
+		return false
+	}
+	content := last.Get("content")
+	if content.Type == gjson.String {
+		return true
+	}
+	if !content.IsArray() {
+		return true
+	}
+	sawBlock := false
+	for _, block := range content.Array() {
+		sawBlock = true
+		if block.Get("type").String() != "tool_result" {
+			return true
+		}
+	}
+	return !sawBlock
 }

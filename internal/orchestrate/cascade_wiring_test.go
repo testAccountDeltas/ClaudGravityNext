@@ -48,3 +48,28 @@ func TestResolveCascadeContext_RealSubagentIsRootedUnderMainThread(t *testing.T)
 		t.Fatalf("subagentType = %q, want %q", subagentType, "research")
 	}
 }
+
+// TestIsFreshUserTurn covers the content shapes isFreshUserTurn has to
+// tell apart: a genuine new human message (string or text-block content)
+// vs. a tool-call-loop continuation (content made entirely of tool_result
+// blocks) vs. an assistant-authored last message (prefill).
+func TestIsFreshUserTurn(t *testing.T) {
+	cases := []struct {
+		name string
+		body string
+		want bool
+	}{
+		{"old-style string content", `{"messages":[{"role":"user","content":"hi"}]}`, true},
+		{"text block", `{"messages":[{"role":"user","content":[{"type":"text","text":"hi"}]}]}`, true},
+		{"pure tool_result continuation", `{"messages":[{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1"}]}]}`, false},
+		{"mixed tool_result and text", `{"messages":[{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1"},{"type":"text","text":"also this"}]}]}`, true},
+		{"empty content array", `{"messages":[{"role":"user","content":[]}]}`, true},
+		{"last message is assistant (prefill)", `{"messages":[{"role":"user","content":"hi"},{"role":"assistant","content":"partial"}]}`, false},
+		{"no messages at all", `{}`, true},
+	}
+	for _, tc := range cases {
+		if got := isFreshUserTurn([]byte(tc.body)); got != tc.want {
+			t.Errorf("%s: isFreshUserTurn = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}

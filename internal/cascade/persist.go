@@ -24,6 +24,7 @@ type fileEntry struct {
 	CascadeID    string `json:"cascade_id"`
 	TrajectoryID string `json:"trajectory_id"`
 	Step         int    `json:"step"`
+	ExecutionID  string `json:"execution_id,omitempty"`
 }
 
 type file struct {
@@ -37,7 +38,7 @@ func snapshotLocked() file {
 	var f file
 	for el := lru.Back(); el != nil; el = el.Prev() {
 		s := el.Value.(*state)
-		f.Entries = append(f.Entries, fileEntry{Key: s.key, CascadeID: s.cascadeID, TrajectoryID: s.trajectoryID, Step: s.step})
+		f.Entries = append(f.Entries, fileEntry{Key: s.key, CascadeID: s.cascadeID, TrajectoryID: s.trajectoryID, Step: s.step, ExecutionID: s.executionID})
 	}
 	return f
 }
@@ -80,7 +81,7 @@ func Load(path string) int {
 		if _, exists := idx[e.Key]; exists {
 			continue
 		}
-		s := &state{key: e.Key, cascadeID: e.CascadeID, trajectoryID: e.TrajectoryID, step: e.Step}
+		s := &state{key: e.Key, cascadeID: e.CascadeID, trajectoryID: e.TrajectoryID, step: e.Step, executionID: e.ExecutionID}
 		idx[e.Key] = lru.PushFront(s)
 		if lru.Len() > maxEntries {
 			if oldest := lru.Back(); oldest != nil {

@@ -32,6 +32,7 @@ type state struct {
 	cascadeID    string
 	trajectoryID string
 	step         int
+	executionID  string
 }
 
 // Info is one call's resolved cascade identity.
@@ -41,6 +42,15 @@ type Info struct {
 	TrajectoryID    string
 	Step            int // 0-based; requestId's step segment is Step+1
 	IsNewTrajectory bool
+	// ExecutionID is labels.last_execution_id: a fresh id minted whenever
+	// freshUserTurn is true, held stable across every subsequent call in
+	// the same agent run (tool-call round-trips included) until the next
+	// one. Semantics confirmed against a live traffic capture
+	// (captures_live_2026-12-06 in the agyCli reference): the real
+	// client's execution id changes exactly when the newest content is a
+	// genuine user-authored request, not a tool result or an
+	// injected <SYSTEM_MESSAGE> continuation.
+	ExecutionID string
 }
 
 var (
@@ -76,14 +86,19 @@ func ensureLocked(key string) *state {
 // a separate cascade/trajectory per subagent). parentKey is the ROOT
 // conversation's own key — equal to key for the main agent, and used only
 // to resolve RootCascadeID for a subagent call; pass "" if there is no
-// separate root.
-func Advance(key, parentKey string) Info {
+// separate root. freshUserTurn mints a new ExecutionID (see Info) when
+// true; otherwise the previous one (if any) carries over unchanged.
+func Advance(key, parentKey string, freshUserTurn bool) Info {
 	mu.Lock()
 	defer mu.Unlock()
 
 	s := ensureLocked(key)
 	isNew := s.step == 0
 	s.step++
+
+	if freshUserTurn || s.executionID == "" {
+		s.executionID = uuid.NewString()
+	}
 
 	root := s.cascadeID
 	if parentKey != "" && parentKey != key {
@@ -96,5 +111,6 @@ func Advance(key, parentKey string) Info {
 		TrajectoryID:    s.trajectoryID,
 		Step:            s.step - 1,
 		IsNewTrajectory: isNew,
+		ExecutionID:     s.executionID,
 	}
 }

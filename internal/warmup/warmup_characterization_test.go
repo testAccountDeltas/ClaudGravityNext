@@ -184,6 +184,26 @@ func TestWrapAntigravityPayload_CascadeIdentityDrivesRequestIDAndLabels(t *testi
 	}
 }
 
+// TestWrapAntigravityPayload_ExecutionIDLabel proves labels.last_execution_id
+// is carried through verbatim when Cascade.ExecutionID is set, and omitted
+// entirely when it's empty (an unresolved cascade, or a call site that
+// never advanced through cascade.Advance).
+func TestWrapAntigravityPayload_ExecutionIDLabel(t *testing.T) {
+	payload := []byte(`{"contents":[{"role":"user","parts":[{"text":"hi"}]}]}`)
+
+	withExec := cascade.Info{CascadeID: "casc-1", RootCascadeID: "casc-1", TrajectoryID: "traj-1", Step: 0, ExecutionID: "exec-1"}
+	wrapped := WrapAntigravityPayload("gemini-3.8-flash", payload, "", 0, "", WrapOptions{Cascade: withExec})
+	if got := gjson.GetBytes(wrapped, "request.labels.last_execution_id").String(); got != "exec-1" {
+		t.Fatalf("labels.last_execution_id = %q, want %q", got, "exec-1")
+	}
+
+	noExec := cascade.Info{CascadeID: "casc-2", RootCascadeID: "casc-2", TrajectoryID: "traj-2", Step: 0}
+	wrapped2 := WrapAntigravityPayload("gemini-3.8-flash", payload, "", 0, "", WrapOptions{Cascade: noExec})
+	if gjson.GetBytes(wrapped2, "request.labels.last_execution_id").Exists() {
+		t.Fatal("labels.last_execution_id must be omitted when ExecutionID is empty")
+	}
+}
+
 // TestWrapAntigravityPayload_SubagentCarriesParentAndType proves a
 // subagent call (RootCascadeID != CascadeID) attaches parent_cascade_id/
 // subagent_type, and the root conversation's own call (RootCascadeID ==

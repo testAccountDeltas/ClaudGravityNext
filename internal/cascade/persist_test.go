@@ -12,8 +12,8 @@ import (
 // a brand-new cascade_id.
 func TestSaveLoad_RestoresIdentityAndStep(t *testing.T) {
 	key := "persist-test-" + t.Name()
-	a := Advance(key, key)
-	b := Advance(key, key) // step 1
+	a := Advance(key, key, true)
+	b := Advance(key, key, true) // step 1
 
 	path := filepath.Join(t.TempDir(), "cascade_state.json")
 	if !Save(path) {
@@ -33,7 +33,7 @@ func TestSaveLoad_RestoresIdentityAndStep(t *testing.T) {
 		t.Fatal("Load restored nothing")
 	}
 
-	c := Advance(key, key) // should continue from step 2, same ids as a/b
+	c := Advance(key, key, true) // should continue from step 2, same ids as a/b
 	if c.CascadeID != a.CascadeID || c.TrajectoryID != a.TrajectoryID {
 		t.Fatalf("restored identity mismatch: got %+v, want cascade/trajectory matching %+v", c, a)
 	}
@@ -50,20 +50,51 @@ func TestSaveLoad_RestoresIdentityAndStep(t *testing.T) {
 // that raced the startup Load call) with a stale on-disk value.
 func TestLoad_DoesNotOverwriteAnAlreadyLiveEntry(t *testing.T) {
 	key := "persist-live-" + t.Name()
-	live := Advance(key, key)
+	live := Advance(key, key, true)
 
 	path := filepath.Join(t.TempDir(), "cascade_state.json")
 	Save(path) // on-disk now matches live
 
 	// Advance it further so the in-memory step diverges from what's on disk.
-	Advance(key, key)
-	Advance(key, key)
-	beforeLoad := Advance(key, key)
+	Advance(key, key, true)
+	Advance(key, key, true)
+	beforeLoad := Advance(key, key, true)
 
 	Load(path)
 
-	after := Advance(key, key)
+	after := Advance(key, key, true)
 	if after.CascadeID != live.CascadeID || after.Step != beforeLoad.Step+1 {
 		t.Fatalf("Load must not reset a live entry's progress: got %+v", after)
+	}
+}
+
+// TestSaveLoad_RestoresExecutionID proves ExecutionID survives the same
+// restart Save/Load round-trip as cascade/trajectory/step — a restart
+// mid-tool-call-loop must not fabricate a new execution id for an
+// in-progress agent run.
+func TestSaveLoad_RestoresExecutionID(t *testing.T) {
+	key := "persist-exec-" + t.Name()
+	a := Advance(key, key, true)
+	b := Advance(key, key, false) // same execution, tool-call continuation
+
+	path := filepath.Join(t.TempDir(), "cascade_state.json")
+	if !Save(path) {
+		t.Fatal("Save reported failure")
+	}
+
+	mu.Lock()
+	if el, ok := idx[key]; ok {
+		lru.Remove(el)
+		delete(idx, key)
+	}
+	mu.Unlock()
+
+	if n := Load(path); n == 0 {
+		t.Fatal("Load restored nothing")
+	}
+
+	c := Advance(key, key, false)
+	if c.ExecutionID != a.ExecutionID || c.ExecutionID != b.ExecutionID {
+		t.Fatalf("ExecutionID must survive a restart, got %q want %q", c.ExecutionID, a.ExecutionID)
 	}
 }
