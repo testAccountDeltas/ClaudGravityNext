@@ -28,6 +28,10 @@ var (
 	persistMu sync.RWMutex
 	persistDB *sql.DB
 	stopCh    chan struct{}
+	// persistWG tracks in-flight persistSet writes so ClosePersistence can
+	// wait for them before closing persistDB out from under them — see
+	// persistSet's comment (AUDIT_DEEP_2026-12-07.md round 2, finding #5).
+	persistWG sync.WaitGroup
 )
 
 // InitPersistence opens (or reopens) the SQLite-backed fallback store.
@@ -93,16 +97,20 @@ func InitPersistence(dbPath string) error {
 // next to internal/requestlog.Close().
 func ClosePersistence() {
 	persistMu.Lock()
-	defer persistMu.Unlock()
 	if stopCh != nil {
 		close(stopCh)
 		stopCh = nil
 	}
-	if persistDB == nil {
+	db := persistDB
+	persistDB = nil
+	persistMu.Unlock()
+	if db == nil {
 		return
 	}
-	_ = persistDB.Close()
-	persistDB = nil
+	// Wait for every persistSet goroutine that already captured this db
+	// handle to finish its write before closing it out from under them.
+	persistWG.Wait()
+	_ = db.Close()
 }
 
 func pruneExpired(db *sql.DB) {
@@ -118,13 +126,26 @@ func getDB() *sql.DB {
 // persistSet upserts key's signature/family async — the hot path (an
 // in-flight SSE stream recording a signature as it's emitted) must never
 // block on a disk write.
+//
+// persistWG.Add is done while still holding persistMu's read lock, so it
+// happens-before any concurrent ClosePersistence's persistMu.Lock() (which
+// must wait for all current readers first) — guaranteeing ClosePersistence
+// never calls persistWG.Wait() before this write has been counted. Without
+// this, ClosePersistence could close persistDB while this goroutine's Exec
+// was still in flight, dropping the final thoughtSignature with a "sql:
+// database is closed" error (AUDIT_DEEP_2026-12-07.md round 2, finding #5).
 func persistSet(key, signature, family string) {
-	db := getDB()
+	persistMu.RLock()
+	db := persistDB
 	if db == nil || key == "" || signature == "" {
+		persistMu.RUnlock()
 		return
 	}
+	persistWG.Add(1)
+	persistMu.RUnlock()
 	now := time.Now()
 	go func() {
+		defer persistWG.Done()
 		_, _ = db.Exec(
 			`INSERT INTO thought_signatures (key, signature, family, created_at, expires_at)
 			 VALUES (?, ?, ?, ?, ?)

@@ -2,10 +2,14 @@ package requestlog
 
 import (
 	"database/sql"
+	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"claudgravity/internal/logx"
 )
 
 func countRows(t *testing.T, s *SQLiteLogStore) int {
@@ -161,6 +165,31 @@ func TestQuery_IsSafeWhenClosed(t *testing.T) {
 // against a concurrent Close() — the exact race AUDIT_DEEP_2026-12-07.md
 // finding #1 flagged (s.db==nil checked before acquiring the lock Close()
 // takes to set it). Run with -race to confirm no data race is reported.
+// TestAdd_LogsInsertErrorInsteadOfSwallowingIt proves AUDIT_DEEP_2026-12-07.md
+// round 2, finding #4: a failing INSERT (here, forced by dropping the table
+// out from under the store) must be reported somewhere instead of vanishing
+// silently.
+func TestAdd_LogsInsertErrorInsteadOfSwallowingIt(t *testing.T) {
+	s := newTestStore(t)
+	if _, err := s.db.Exec("DROP TABLE request_logs"); err != nil {
+		t.Fatal(err)
+	}
+
+	logPath := filepath.Join(t.TempDir(), "gw.log")
+	logx.InitLogger(logPath)
+	t.Cleanup(func() { logx.InitLogger("superrelay.log") })
+
+	s.Add(RequestLog{Account: "a", SessionID: "s", Model: "m"})
+
+	data, err := os.ReadFile(logPath)
+	if err != nil {
+		t.Fatalf("expected the insert failure to be logged to %s: %v", logPath, err)
+	}
+	if !strings.Contains(string(data), "request_logs insert failed") {
+		t.Fatalf("log did not report the insert failure: %s", data)
+	}
+}
+
 func TestStore_ConcurrentQueryAndClose(t *testing.T) {
 	s := newTestStore(t)
 	s.Add(RequestLog{Account: "a", SessionID: "s", Model: "m"})

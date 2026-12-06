@@ -27,8 +27,19 @@ func validatePrewarm(bodyBytes []byte) (string, bool) {
 	case gjson.GetBytes(bodyBytes, "output_config.format").Exists() || gjson.GetBytes(bodyBytes, "output_format").Exists():
 		return lead + "structured outputs (\"output_config.format\")", false
 	}
-	if t := gjson.GetBytes(bodyBytes, "tool_choice.type").String(); t == "any" || t == "tool" {
-		return lead + "a forced \"tool_choice\" (\"" + t + "\")", false
+	// tool_choice can be a bare JSON string ("any"/"auto"/"none"), not just
+	// {"type":"..."} — tc.Get("type") on a string value returns "", which
+	// let the shorthand form of a forced tool_choice slip past this check
+	// entirely (AUDIT_DEEP_2026-12-07.md round 2, finding #1). Same
+	// shorthand handling as validateMessagesRequest's tool_choice check.
+	if tc := gjson.GetBytes(bodyBytes, "tool_choice"); tc.Exists() {
+		t := tc.Get("type").String()
+		if tc.Type == gjson.String {
+			t = tc.String()
+		}
+		if t == "any" || t == "tool" {
+			return lead + "a forced \"tool_choice\" (\"" + t + "\")", false
+		}
 	}
 	return "", true
 }

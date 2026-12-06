@@ -18,6 +18,10 @@ func TestValidateMessagesRequest(t *testing.T) {
 		{"pre-warm with stream", `{"model":"m","max_tokens":0,"stream":true,"messages":[{"role":"user","content":"hi"}]}`, false, "\"max_tokens\": 0 (cache pre-warming) cannot be combined with \"stream\": true"},
 		{"pre-warm with thinking", `{"model":"m","max_tokens":0,"thinking":{"type":"enabled","budget_tokens":2000},"messages":[{"role":"user","content":"hi"}]}`, false, "\"max_tokens\": 0 (cache pre-warming) cannot be combined with extended thinking (\"thinking.type\": \"enabled\")"},
 		{"pre-warm with forced tool", `{"model":"m","max_tokens":0,"tools":[{"name":"t"}],"tool_choice":{"type":"any"},"messages":[{"role":"user","content":"hi"}]}`, false, "\"max_tokens\": 0 (cache pre-warming) cannot be combined with a forced \"tool_choice\" (\"any\")"},
+		// AUDIT_DEEP_2026-12-07.md round 2, finding #1: the bare-string
+		// tool_choice shorthand ("any", not {"type":"any"}) used to slip
+		// past validatePrewarm entirely.
+		{"pre-warm with forced tool shorthand string", `{"model":"m","max_tokens":0,"tools":[{"name":"t"}],"tool_choice":"any","messages":[{"role":"user","content":"hi"}]}`, false, "\"max_tokens\": 0 (cache pre-warming) cannot be combined with a forced \"tool_choice\" (\"any\")"},
 		{"pre-warm with structured output", `{"model":"m","max_tokens":0,"output_config":{"format":{"type":"json_schema"}},"messages":[{"role":"user","content":"hi"}]}`, false, "\"max_tokens\": 0 (cache pre-warming) cannot be combined with structured outputs (\"output_config.format\")"},
 		{"negative max_tokens", `{"model":"m","max_tokens":-1,"messages":[{"role":"user","content":"hi"}]}`, false, "\"max_tokens\": required field must be an integer >= 0"},
 		{"string max_tokens", `{"model":"m","max_tokens":"100","messages":[{"role":"user","content":"hi"}]}`, false, "\"max_tokens\": required field must be an integer >= 0"},

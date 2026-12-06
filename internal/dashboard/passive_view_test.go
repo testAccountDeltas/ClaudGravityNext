@@ -27,7 +27,14 @@ func TestDashboard_ViewingDoesNotCallGoogle(t *testing.T) {
 		// projectid_test.go in internal/accounts tests it directly) can
 		// still be in flight when this test's stub becomes active under
 		// `go test -shuffle=on`, inflating this exact-zero-calls assertion.
-		for _, ep := range []string{"loadCodeAssist", "onboardUser", "fetchAdminControls", "fetchUserInfo", "listExperiments"} {
+		// AUDIT_DEEP_2026-12-07.md round 2, finding #3: fetchAvailableModels
+		// (catalog_fetch.go), retrieveUserQuotaSummary (quota.go), the
+		// warmup generateContent call (warmup.go), and RefreshAccessToken's
+		// own oauth2.googleapis.com/token call (oauth.go — no test-mode
+		// guard either) can all still be in flight from an earlier test for
+		// the same reason and were missing from this filter, so a real
+		// `go test -count=3 ./internal/dashboard/...` reproduced the flake.
+		for _, ep := range []string{"loadCodeAssist", "onboardUser", "fetchAdminControls", "fetchUserInfo", "listExperiments", "fetchAvailableModels", "retrieveUserQuotaSummary", "generateContent", "oauth2.googleapis.com/token"} {
 			if strings.Contains(r.URL.String(), ep) {
 				return &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(`{}`))}, nil
 			}

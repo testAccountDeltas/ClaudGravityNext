@@ -210,14 +210,17 @@ func handleMessages(cfgMgr *config.ConfigManager, w http.ResponseWriter, r *http
 	translate.SetAllowHistoryTruncation(serverCfg.AllowHistoryTruncation)
 	isAntigravity := !(tenant.GoogleAuthType == "api_key" && tenant.GoogleAPIKey != "" && tenant.GoogleAPIKey != "YOUR_GEMINI_API_KEY_HERE")
 	result, err := translate.ConvertClaudeRequestToGemini(bodyBytes, tenant, reqClass, agentKey, sessionID, instanceID, isAntigravity)
+	requestModel := gjson.GetBytes(bodyBytes, "model").String()
 	if err != nil {
 		var overflow *translate.ContextOverflowError
 		if errors.As(err, &overflow) {
 			logx.LogGateway("[#%d] Context overflow (pre-flight): %v", rid, err)
+			logPreStreamFailure(rid, t0, clientKey, sessionID, agentKey, agentType, subagentName, instanceID, requestModel, 0, "", overflow.Error(), http.StatusBadRequest)
 			WriteAnthropicError(w, http.StatusBadRequest, "invalid_request_error", overflow.Error())
 			return
 		}
 		logx.LogGateway("[#%d] Translation error: %v", rid, err)
+		logPreStreamFailure(rid, t0, clientKey, sessionID, agentKey, agentType, subagentName, instanceID, requestModel, 0, "", err.Error(), http.StatusBadRequest)
 		WriteAnthropicError(w, http.StatusBadRequest, "invalid_request_error", "Translation error: "+err.Error())
 		return
 	}
@@ -225,6 +228,8 @@ func handleMessages(cfgMgr *config.ConfigManager, w http.ResponseWriter, r *http
 	// sessions with older image attachments pruned by TruncateConversationToFit
 	// are not permanently deadlocked with 413.
 	if totalInlineBytes := estimateGeminiInlineDataBytes(gjson.ParseBytes(result.GeminiBody)); totalInlineBytes > maxInlineDataBytes {
+		logPreStreamFailure(rid, t0, clientKey, sessionID, agentKey, agentType, subagentName, instanceID, result.ResolvedModel, result.ThinkingBudget, "",
+			"inline image/document data exceeds the 20MB upstream limit", http.StatusRequestEntityTooLarge)
 		WriteAnthropicError(w, http.StatusRequestEntityTooLarge, "request_too_large", "Combined size of inline image/document data exceeds the 20MB upstream limit")
 		return
 	}
@@ -281,6 +286,7 @@ func handleMessages(cfgMgr *config.ConfigManager, w http.ResponseWriter, r *http
 	if execErr != nil {
 		if status != 499 { // 499 = client went away; Execute already logged that
 			logx.LogGateway("[#%d] !! All pre-stream failover attempts failed: %v", rid, execErr)
+			logPreStreamFailure(rid, t0, clientKey, sessionID, agentKey, agentType, subagentName, instanceID, st.ResolvedModelName, p.ThinkingBudget, p.Effort, execErr.Error(), status)
 		}
 		// Google's context-overflow 400 -> Anthropic's exact wording, which is
 		// what Claude Code's auto-compaction keys on (streaming and not).
@@ -354,6 +360,33 @@ func mergeAnthropicBetaHeader(bodyBytes []byte, headerVal string) []byte {
 // redactedKey is what the request log stores for a credential that failed
 // authentication: never the submitted value itself (it may be a typo of a
 // real key), only a short prefix and its length.
+// logPreStreamFailure records a request that never reached the account-
+// selection/streaming pipeline (translation error, context overflow, the
+// inline-data 413 ceiling, or every account in the pool failing over
+// before a single byte streamed) — AUDIT_DEEP_2026-12-07.md round 2,
+// finding #2: these errors reached the client and gateway.log, but never
+// request_logs, so the dashboard showed nothing for them at all.
+func logPreStreamFailure(rid uint64, t0 time.Time, clientKey, sessionID, agentKey, agentType, subagentName, instanceID, model string, thinkingBudget int, effort, errStr string, status int) {
+	requestlog.Add(requestlog.RequestLog{
+		Timestamp:      t0,
+		Key:            clientKey,
+		KeyMasked:      requestlog.MaskKey(clientKey),
+		Account:        "-",
+		SessionID:      sessionID,
+		AgentKey:       agentKey,
+		AgentType:      agentType,
+		SubagentName:   subagentName,
+		InstanceID:     instanceID,
+		Model:          model,
+		ThinkingBudget: thinkingBudget,
+		Effort:         effort,
+		TTFT:           time.Since(t0).Milliseconds(),
+		TotalDur:       time.Since(t0).Milliseconds(),
+		Error:          errStr,
+		Status:         status,
+	})
+}
+
 func redactedKey(k string) string {
 	k = strings.TrimSpace(k)
 	if len(k) <= 4 {

@@ -25,6 +25,8 @@ import (
 	"time"
 
 	_ "modernc.org/sqlite"
+
+	"claudgravity/internal/logx"
 )
 
 type RequestLog struct {
@@ -290,14 +292,20 @@ func (s *SQLiteLogStore) Add(entry RequestLog) {
 	// columns — storing the raw tenant API key in a plaintext SQLite file
 	// (and returning it via /api/logs) was an avoidable sensitive-data-at-
 	// rest exposure the dashboard password doesn't fully excuse.
-	_, _ = db.Exec(
+	//
+	// AUDIT_DEEP_2026-12-07.md round 2, finding #4: this INSERT's error was
+	// silently discarded, so a busy-timeout exhaustion, a locked file, or a
+	// full disk dropped the row with nothing anywhere saying so.
+	if _, err := db.Exec(
 		query,
 		entry.Timestamp, entry.KeyMasked, entry.KeyMasked, entry.Account, entry.SessionID,
 		entry.AgentKey, entry.AgentType, entry.SubagentName, entry.InstanceID, entry.Model,
 		entry.ThinkingBudget, entry.Effort,
 		entry.TTFT, entry.TotalDur, entry.InTokens, entry.OutTokens, entry.CacheReadTokens,
 		entry.CacheHitRate, string(toolsBytes), wasPanickedInt, shrunkInt, entry.Error, entry.Status,
-	)
+	); err != nil {
+		logx.LogGateway("request_logs insert failed: %v", err)
+	}
 	s.mu.RUnlock()
 
 	if b := getBroadcaster(); b != nil {
