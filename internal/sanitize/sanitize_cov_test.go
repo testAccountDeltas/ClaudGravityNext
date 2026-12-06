@@ -181,7 +181,7 @@ func TestDedup_SkipsErrorsMarkersAndNotices(t *testing.T) {
 	// Nudge suffix (with CRLF before it) is stripped before comparing.
 	msgs := covMsgs(t, `[`+
 		readPair("a", `{"file_path":"/f"}`, `"x\r\ny\r\n"`)+`,`+
-		readPair("b", `{"file_path":"/f"}`, `"x\r\ny\r\n\n\n[Notice from the gateway: hi"`)+`]`)
+		readPair("b", `{"file_path":"/f"}`, `"x\r\ny\r\n\n\n[System notice: hi"`)+`]`)
 	out, changed := dedupeRepeatedReads(msgs, "cov-none")
 	if !changed {
 		t.Fatal("nudge-suffixed re-read should dedup")
@@ -191,7 +191,7 @@ func TestDedup_SkipsErrorsMarkersAndNotices(t *testing.T) {
 	}
 
 	// Only a nudge: empty after stripping, left alone.
-	msgs = covMsgs(t, `[`+readPair("a", `{"file_path":"/g"}`, `"\n\n[Notice from the gateway: only"`)+`]`)
+	msgs = covMsgs(t, `[`+readPair("a", `{"file_path":"/g"}`, `"\n\n[System notice: only"`)+`]`)
 	if _, changed = dedupeRepeatedReads(msgs, ""); changed {
 		t.Fatal("empty-after-strip must not change")
 	}

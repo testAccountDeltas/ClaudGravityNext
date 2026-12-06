@@ -216,7 +216,7 @@ func TestTruncateConversationToFit_DropsOldestIntermediateMessages(t *testing.T)
 		t.Fatalf("expected gateway notice appended to index 0 content blocks, got %d blocks", len(first.Content))
 	}
 	nt, _ := first.Content[1].AsText()
-	if !strings.Contains(nt.Text, "Gateway notice") {
+	if !strings.Contains(nt.Text, "System notice") {
 		t.Fatalf("expected a gateway notice in first message content, got %q", nt.Text)
 	}
 	if newReq.Messages[1].Role != claude.RoleAssistant {
@@ -231,7 +231,7 @@ func TestTruncateConversationToFit_NoticeTextIsIdempotent(t *testing.T) {
 		Role: claude.RoleUser,
 		Content: []claude.Block{
 			claude.NewBlock(claude.TextBlock{Type: "text", Text: "original task"}),
-			claude.NewBlock(claude.TextBlock{Type: "text", Text: "\n\n[Gateway notice: Earlier intermediate messages were dropped to fit inside this conversation's context window. The conversation continues below.]"}),
+			claude.NewBlock(claude.TextBlock{Type: "text", Text: "\n\n[System notice: Earlier intermediate messages were dropped to fit inside this conversation's context window. The conversation continues below.]"}),
 		},
 	})
 	for i := 0; i < 6; i++ {

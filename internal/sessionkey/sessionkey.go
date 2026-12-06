@@ -40,7 +40,7 @@ func GenerateStableSessionID(payload []byte, generation int, fallbackKey string)
 	// conversation's whole lifetime and takes priority over hashing the first
 	// user turn's text. The text used to be hashed first instead: once
 	// TruncateConversationToFit replaces dropped old messages with its own
-	// synthetic "[Gateway notice: ...]" message, THAT became the new "first
+	// synthetic "[System notice: ...]" message, THAT became the new "first
 	// user turn" on the next call and changed the hash, silently handing
 	// Antigravity a brand new sessionId mid-conversation and resetting its
 	// server-side prefix cache — the same failure class DeriveConversationAnchor

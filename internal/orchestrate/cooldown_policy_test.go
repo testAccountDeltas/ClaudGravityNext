@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -75,6 +76,40 @@ func TestCooldownPolicy_Table(t *testing.T) {
 			check("account", gotAcct, c.wantAcct)
 			check("model", gotMdl, c.wantMdl)
 		})
+	}
+}
+
+// TestCooldownPolicy_403TOSViolationDisablesAccount proves
+// AUDIT_ACCOUNT_BANS_TOS_VIOLATION.md's BAN-04 fix: a 403 whose body
+// carries reason:"TOS_VIOLATION" (Google's own permanent-ban marker, which
+// never self-clears) disables the account outright instead of a plain
+// 60-minute cooldown that would put a permanently banned account back
+// into rotation every hour, worsening its violation history for nothing.
+func TestCooldownPolicy_403TOSViolationDisablesAccount(t *testing.T) {
+	testutil.SeedAccounts(t, 1)
+	const email = "tu-0@example.com"
+	acc, _ := accounts.Manager().GetAccount(email)
+	tosErr := errors.New(`HTTP 403: {"error":{"code":403,"status":"PERMISSION_DENIED","details":[{"reason":"TOS_VIOLATION"}]}}`)
+	applyPostFailureCooldownModel(acc, "", http.StatusForbidden, tosErr)
+
+	got, ok := accounts.Manager().GetAccount(email)
+	if !ok {
+		t.Fatal("account vanished")
+	}
+	if !got.Disabled {
+		t.Fatal("a 403 TOS_VIOLATION must disable the account outright, not just cool it down")
+	}
+	if !strings.Contains(got.ErrorDetail, "TOS_VIOLATION") {
+		t.Fatalf("ErrorDetail must still carry the reason for the dashboard, got %q", got.ErrorDetail)
+	}
+	// A plain 403 (no TOS_VIOLATION) must NOT disable the account — only
+	// cool it down, since it might be a transient permission hiccup.
+	testutil.SeedAccounts(t, 1)
+	acc2, _ := accounts.Manager().GetAccount(email)
+	applyPostFailureCooldownModel(acc2, "", http.StatusForbidden, errors.New("HTTP 403: PERMISSION_DENIED"))
+	got2, _ := accounts.Manager().GetAccount(email)
+	if got2.Disabled {
+		t.Fatal("a plain 403 without TOS_VIOLATION must not disable the account")
 	}
 }
 

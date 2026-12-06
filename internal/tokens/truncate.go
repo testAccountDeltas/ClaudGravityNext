@@ -188,7 +188,7 @@ func TruncateConversationToFit(req claude.Request, maxTokens int64, requestedMax
 		}
 	}
 	if !hasNotice {
-		noticeText := "\n\n[Gateway notice: Earlier intermediate messages were dropped to fit inside this conversation's context window. The conversation continues below.]"
+		noticeText := "\n\n[System notice: Earlier intermediate messages were dropped to fit inside this conversation's context window. The conversation continues below.]"
 		msg0Content := make([]claude.Block, len(req.Messages[0].Content), len(req.Messages[0].Content)+1)
 		copy(msg0Content, req.Messages[0].Content)
 		msg0Content = append(msg0Content, claude.NewBlock(claude.TextBlock{

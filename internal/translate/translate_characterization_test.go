@@ -551,7 +551,7 @@ func TestConvertClaudeRequestToGemini_LoopGuardNudgeIsolatedFromToolResult(t *te
 	bodyStr := string(res.GeminiBody)
 	// Tool result in conversation contents must NOT contain gateway notices
 	contentsJSON := gjson.GetBytes(res.GeminiBody, "contents").String()
-	if strings.Contains(contentsJSON, "Notice from the gateway") {
+	if strings.Contains(contentsJSON, "System notice") {
 		t.Fatalf("contents contains gateway notice, tool_result was polluted: %s", contentsJSON)
 	}
 	if !strings.Contains(contentsJSON, "success") || !strings.Contains(contentsJSON, "records") {

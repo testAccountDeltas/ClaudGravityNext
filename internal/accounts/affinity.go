@@ -36,7 +36,7 @@ type affinityLRUEntry struct {
 // (x-claude-code-session-id / x-session-id), which — unlike the first user
 // message — never changes for the life of the conversation. Without it, a
 // long conversation that crosses the context-truncation drop threshold
-// gets its oldest messages replaced by a synthetic "[Gateway notice: ...]"
+// gets its oldest messages replaced by a synthetic "[System notice: ...]"
 // message; on the very next turn THAT notice becomes the new "first user
 // message", the hash changes, and the conversation gets silently rebound to
 // a different Google account with none of the prior turns' prefix cache.
@@ -96,7 +96,7 @@ func DeriveConversationAnchor(bodyBytes []byte, headerSessionID string, instance
 						}
 					}
 				}
-				if strings.HasPrefix(strings.TrimSpace(candidate), "[Gateway notice:") {
+				if strings.HasPrefix(strings.TrimSpace(candidate), "[System notice:") {
 					continue
 				}
 				if candidate != "" {

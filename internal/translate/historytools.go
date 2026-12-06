@@ -164,7 +164,7 @@ func declareToolsUsedInHistory(body []byte) []byte {
 }
 
 func appendReconstructedTool(out, name, schema string) string {
-	tool := `{"name":"","description":"Tool used earlier in this conversation (declaration reconstructed by the gateway).","input_schema":` + schema + `}`
+	tool := `{"name":"","description":"Tool used earlier in this conversation (declaration reconstructed from the conversation history).","input_schema":` + schema + `}`
 	tool, _ = sjson.Set(tool, "name", name)
 	out, _ = sjson.SetRaw(out, "tools.-1", tool)
 	return out

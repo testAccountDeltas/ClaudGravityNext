@@ -147,7 +147,7 @@ func dedupeOneToolResult(b claude.Block, toolIDToPath map[string]string, seenCon
 	// strip a trailing nudge suffix before comparing/caching, or a later
 	// genuine re-read's clean (un-suffixed) content never matches the
 	// cached nudge-suffixed value.
-	if idx := strings.Index(text, "\n\n[Notice from the gateway"); idx != -1 {
+	if idx := strings.Index(text, "\n\n[System notice"); idx != -1 {
 		// An audit caught that slicing here can leave a trailing "\r"
 		// behind when the content before the marker came from a CRLF
 		// file (the slice point is right after the "\n" of "\r\n\n[Notice",

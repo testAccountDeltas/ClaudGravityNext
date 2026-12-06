@@ -111,7 +111,7 @@ func TestDeriveConversationAnchor_FallsBackToFirstUserMessageHash(t *testing.T) 
 
 func TestDeriveConversationAnchor_SkipsGatewayNoticeAsFirstMessage(t *testing.T) {
 	body := []byte(`{"messages":[
-		{"role":"user","content":"[Gateway notice: context truncated]"},
+		{"role":"user","content":"[System notice: context truncated]"},
 		{"role":"user","content":"the real first message"}
 	]}`)
 	anchor := DeriveConversationAnchor(body, "", "")

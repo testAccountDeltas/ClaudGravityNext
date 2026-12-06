@@ -88,8 +88,25 @@ func applyPostFailureCooldownModel(acc *accounts.Record, model string, status in
 	case status == http.StatusForbidden:
 		// 403 means Google itself has rejected this account (banned,
 		// suspended, region-gated) — not a transient rate limit.
+		errStr := fmt.Sprint(err)
+		if strings.Contains(errStr, `"reason":"TOS_VIOLATION"`) || strings.Contains(errStr, `"reason": "TOS_VIOLATION"`) {
+			// AUDIT_ACCOUNT_BANS_TOS_VIOLATION.md BAN-04: Google's own
+			// Terms-of-Service ban never self-clears — it needs a human
+			// appeal (the response's own appeal_url). Giving it the SAME
+			// 60-minute cooldown as an ordinary 403 put it straight back
+			// into rotation every hour to be rejected again, worsening
+			// the account's own violation history and wasting a request
+			// slot each time. Disable it outright (persisted, same path
+			// the dashboard's toggle uses) instead of just cooling it
+			// down; a far-future ErrorUntil keeps the sticky "forbidden"
+			// error (and the appeal_url in ErrorDetail) visible on the
+			// dashboard without implying an automatic unlock time.
+			_ = accounts.Manager().ToggleAccountDisabled(acc.Email, true)
+			accounts.Manager().RecordAccountError(acc.Email, status, errStr, time.Now().Add(365*24*time.Hour))
+			return
+		}
 		accounts.Manager().MarkAccountCooldown(acc.Email, 60*time.Minute)
-		accounts.Manager().RecordAccountError(acc.Email, status, fmt.Sprint(err), time.Now().Add(60*time.Minute))
+		accounts.Manager().RecordAccountError(acc.Email, status, errStr, time.Now().Add(60*time.Minute))
 		accounts.GlobalSelector().UnstickAccount(acc.Email)
 	case status == http.StatusUnauthorized:
 		accounts.Manager().InvalidateAccessToken(acc.Email)

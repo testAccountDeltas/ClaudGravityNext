@@ -126,7 +126,7 @@ func TestCov_DeriveConversationAnchor(t *testing.T) {
 	if DeriveConversationAnchor([]byte(`{"messages":[]}`), "", "") != "" {
 		t.Fatal("no user message -> empty")
 	}
-	notice := `{"messages":[{"role":"user","content":"[Gateway notice: dropped]"},{"role":"assistant","content":"x"},{"role":"user","content":[{"type":"image"},{"type":"text","text":"hello"}]}]}`
+	notice := `{"messages":[{"role":"user","content":"[System notice: dropped]"},{"role":"assistant","content":"x"},{"role":"user","content":[{"type":"image"},{"type":"text","text":"hello"}]}]}`
 	plain := `{"messages":[{"role":"user","content":"hello"}]}`
 	a, b := DeriveConversationAnchor([]byte(notice), "", ""), DeriveConversationAnchor([]byte(plain), "", "")
 	if a == "" || a != b || !strings.HasPrefix(a, "conv:") {
