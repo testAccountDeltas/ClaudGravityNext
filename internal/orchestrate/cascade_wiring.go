@@ -31,8 +31,20 @@ func sessionBucketKey(p *reqctx.Params) string {
 // and, for a subagent/auxiliary call, its labels.subagent_type — and, the
 // first time a given key is seen, fires the real client's one-time
 // writeTrajectoryAcls call for the newly minted trajectory.
-func resolveCascadeContext(p *reqctx.Params, bucketKey, accessToken string) (cascade.Info, string) {
-	casc := cascade.Advance(bucketKey, p.SessionID)
+//
+// accountEmail is folded into both the cascade's own key and its parent
+// key, exactly like acctSessionKey does for request.sessionId in
+// pipeline.go. Without it, a failover to a different account on the SAME
+// conversation (bucketKey alone, unqualified) reused the FIRST account's
+// cascade_id/trajectory_id under the second account's Bearer token and
+// never called WriteTrajectoryAcls for it — a same-UUID link between two
+// different Google accounts within seconds, confirmed in
+// AUDIT_ACCOUNT_BANS_TOS_VIOLATION.md (BAN-03). One real agy.exe process
+// is always one account; failing over between our gateway's accounts
+// must look, to Google, like switching to a different client instance,
+// not the same one continuing.
+func resolveCascadeContext(p *reqctx.Params, bucketKey, accountEmail, accessToken string) (cascade.Info, string) {
+	casc := cascade.Advance(bucketKey+":"+accountEmail, p.SessionID+":"+accountEmail)
 
 	subagentType := ""
 	if casc.CascadeID != casc.RootCascadeID {

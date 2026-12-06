@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/tidwall/gjson"
+
 	"claudgravity/internal/accounts"
 	"claudgravity/internal/config"
 	"claudgravity/internal/reqctx"
@@ -233,6 +235,107 @@ func TestExecute_PreStreamFailover_NonStreaming_RetriesOnNextAccount(t *testing.
 	}
 	if len(accountsUsed) == 2 && accountsUsed[0] == accountsUsed[1] {
 		t.Fatalf("expected different accounts on retry, got same account twice: %v", accountsUsed)
+	}
+}
+
+// TestExecute_PreStreamFailover_GetsDistinctCascadeIdentityPerAccount
+// catches a real regression (AUDIT_ACCOUNT_BANS_TOS_VIOLATION.md, BAN-03):
+// resolveCascadeContext originally keyed cascade.Advance by the
+// conversation alone, so a failover from account A to account B on the
+// SAME request reused account A's cascade_id/trajectory_id under
+// account B's Bearer token — the same UUID sent to Google from two
+// different Google accounts seconds apart. One real agy.exe process is
+// always one account, so a failover between gateway accounts must look
+// like a different client instance, not the same one continuing.
+func TestExecute_PreStreamFailover_GetsDistinctCascadeIdentityPerAccount(t *testing.T) {
+	origTransport := httpClient.Transport
+	defer func() { httpClient.Transport = origTransport }()
+
+	restoreAccountsHTTP := accounts.SetHTTPClientForTest(&http.Client{
+		Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+			bodyBytes, _ := io.ReadAll(req.Body)
+			tok := "fresh-token-acc2"
+			if strings.Contains(string(bodyBytes), "ref1") {
+				tok = "fresh-token-acc1"
+			}
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Body:       io.NopCloser(strings.NewReader(fmt.Sprintf(`{"access_token":%q,"expires_in":3600}`, tok))),
+				Header:     make(http.Header),
+			}, nil
+		}),
+	})
+	defer restoreAccountsHTTP()
+
+	dir := t.TempDir()
+	file1 := filepath.Join(dir, "cascacc1@example.com.json")
+	file2 := filepath.Join(dir, "cascacc2@example.com.json")
+	_ = os.WriteFile(file1, []byte(`{"email":"cascacc1@example.com","access_token":"token-acc1","refresh_token":"ref1"}`), 0644)
+	_ = os.WriteFile(file2, []byte(`{"email":"cascacc2@example.com","access_token":"token-acc2","refresh_token":"ref2"}`), 0644)
+
+	if err := accounts.InitAccountManager(dir, config.ServerConfig{}); err != nil {
+		t.Fatalf("InitAccountManager: %v", err)
+	}
+	t.Cleanup(accounts.ResetForTest)
+
+	var attemptCount int
+	var bodies []string
+	httpClient.Transport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		attemptCount++
+		b, _ := io.ReadAll(req.Body)
+		bodies = append(bodies, string(b))
+		if attemptCount == 1 {
+			return &http.Response{
+				StatusCode: http.StatusTooManyRequests,
+				Body:       io.NopCloser(strings.NewReader(`{"error":{"code":429,"status":"RESOURCE_EXHAUSTED"}}`)),
+				Header:     make(http.Header),
+			}, nil
+		}
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Body:       io.NopCloser(strings.NewReader(`{"candidates":[{"content":{"parts":[{"text":"hello back"}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":10,"candidatesTokenCount":5}}`)),
+			Header:     make(http.Header),
+		}, nil
+	})
+
+	p := &reqctx.Params{
+		RID:           302,
+		IsStreaming:   false,
+		IsAntigravity: true,
+		SessionID:     "cascade-failover-session",
+		ServerCfg: config.ServerConfig{
+			TTFTTimeoutSeconds: 5,
+			ReadTimeoutSeconds: 5,
+		},
+		RawClaudeBody: []byte(`{"model":"claude-3-5-sonnet","messages":[{"role":"user","content":"hello"}]}`),
+	}
+	st := &reqctx.State{
+		ResolvedModelName: "gemini-3.8-flash-medium",
+		StartedAt:         time.Now(),
+		GeminiBody:        []byte(`{"contents":[{"role":"user","parts":[{"text":"hello"}]}]}`),
+	}
+
+	rec := httptest.NewRecorder()
+	orch := &Orchestrator{}
+	ok, status, err := orch.Execute(context.Background(), p, st, rec)
+	if !ok || status != http.StatusOK {
+		t.Fatalf("expected failover to succeed on second account, got ok=%v status=%d err=%v", ok, status, err)
+	}
+	if len(bodies) != 2 {
+		t.Fatalf("expected exactly 2 attempt bodies, got %d", len(bodies))
+	}
+
+	cascadeID := func(body string) string { return gjson.Get(body, "request.labels.cascade_id").String() }
+	trajectoryID := func(body string) string { return gjson.Get(body, "request.labels.trajectory_id").String() }
+
+	if cascadeID(bodies[0]) == "" || trajectoryID(bodies[0]) == "" {
+		t.Fatalf("attempt 1 missing cascade identity: %s", bodies[0])
+	}
+	if cascadeID(bodies[0]) == cascadeID(bodies[1]) {
+		t.Fatalf("both accounts got the SAME cascade_id %q — a failover must mint a fresh one per account", cascadeID(bodies[0]))
+	}
+	if trajectoryID(bodies[0]) == trajectoryID(bodies[1]) {
+		t.Fatalf("both accounts got the SAME trajectory_id %q — a failover must mint a fresh one per account", trajectoryID(bodies[0]))
 	}
 }
 

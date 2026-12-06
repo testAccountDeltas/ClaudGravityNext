@@ -224,10 +224,14 @@ func (o *Orchestrator) execute(ctx context.Context, p *reqctx.Params, st *reqctx
 		antigravitySessionKey := sessionBucketKey(p)
 		bump := getSessionBump(antigravitySessionKey)
 
+		accountEmail := ""
+		if attemptState.ActiveAccount != nil {
+			accountEmail = attemptState.ActiveAccount.Email
+		}
 		// Advanced once per outer attempt, not per inner host-fallback
 		// retry: a host swap isn't a new agentic step in the real
 		// client's own bookkeeping either.
-		cascadeState, subagentType := resolveCascadeContext(p, antigravitySessionKey, attemptState.BearerToken)
+		cascadeState, subagentType := resolveCascadeContext(p, antigravitySessionKey, accountEmail, attemptState.BearerToken)
 		bumpsThisAttempt := 0
 		hostIdx := 0
 		locationGatePasses := 0
