@@ -33,6 +33,7 @@ type inFlightCapture struct {
 
 	claudeRequest  *SpecSnapshot
 	geminiRequest  *SpecSnapshot
+	wireRequest    *SpecSnapshot
 	geminiResponse *SpecSnapshot
 	claudeResponse *SpecSnapshot
 
@@ -167,6 +168,22 @@ func (s *SpecCaptureStore) RecordGeminiRequest(rid uint64, headers http.Header, 
 	}
 	if c := s.get(rid); c != nil {
 		c.geminiRequest = &SpecSnapshot{Headers: redactHeaders(headers), Body: redactJSONBytes(body)}
+	}
+}
+
+// RecordWireRequest records the actual bytes sent upstream — after
+// warmup.WrapAntigravityPayload has added the Antigravity envelope
+// (request.labels.*, model_enum, systemInstruction.role, thinkingLevel),
+// unlike RecordGeminiRequest above which captures the Claude→Gemini
+// translation BEFORE that envelope is added. The two exist for different
+// purposes: geminiRequest for diffing against the Claude request, this
+// one for verifying what actually went out on the wire.
+func (s *SpecCaptureStore) RecordWireRequest(rid uint64, headers http.Header, body []byte) {
+	if !s.enabled {
+		return
+	}
+	if c := s.get(rid); c != nil {
+		c.wireRequest = &SpecSnapshot{Headers: redactHeaders(headers), Body: redactJSONBytes(body)}
 	}
 }
 

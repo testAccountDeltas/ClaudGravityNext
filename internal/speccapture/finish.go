@@ -74,6 +74,9 @@ func (s *SpecCaptureStore) Finish(rid uint64) {
 	if c.geminiRequest != nil {
 		out["gemini_request"] = c.geminiRequest
 	}
+	if c.wireRequest != nil {
+		out["gemini_wire_request"] = c.wireRequest
+	}
 	if c.geminiResponse != nil {
 		out["gemini_response"] = c.geminiResponse
 	} else if len(c.geminiChunks) > 0 {

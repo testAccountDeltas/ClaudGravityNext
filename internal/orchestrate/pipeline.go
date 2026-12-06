@@ -40,6 +40,7 @@ import (
 	"claudgravity/internal/logx"
 	"claudgravity/internal/ratelimit"
 	"claudgravity/internal/reqctx"
+	"claudgravity/internal/speccapture"
 	"claudgravity/internal/stream"
 	"claudgravity/internal/translate"
 	"claudgravity/internal/warmup"
@@ -265,6 +266,8 @@ func (o *Orchestrator) execute(ctx context.Context, p *reqctx.Params, st *reqctx
 			if len(finalPayload) > maxInlineDataBytes {
 				return false, http.StatusRequestEntityTooLarge, fmt.Errorf("request body exceeds the 20MB upstream limit")
 			}
+
+			speccapture.Global().RecordWireRequest(p.RID, nil, finalPayload)
 
 			logx.LogGateway("[#%d] >> POST /v1/messages [attempt %d/%d, session-gen %d] account=%s model=%s stream=%v bytes=%d [%s]",
 				p.RID, attempt+1, limit, bump, accLabel, attemptState.ResolvedModelName, isStreaming, len(finalPayload), p.AgentKey)
