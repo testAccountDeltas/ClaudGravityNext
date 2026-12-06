@@ -32,7 +32,7 @@ func withQuota(t *testing.T, summary string) func() {
 }
 
 func upstreamModelOf(body string) string {
-	for _, m := range []string{"gemini-4-hydrogen-tiered-xhigh", "gemini-3.8-flash-tiered", "claude-sonnet-5-5", "claude-opus-5-5", "claude-sonnet-4-6", "claude-opus-4-6-thinking"} {
+	for _, m := range []string{"gemini-4-hydrogen-tiered-xhigh", "gemini-3.5-flash-lite", "claude-sonnet-5-5", "claude-opus-5-5", "claude-sonnet-4-6", "claude-opus-4-6-thinking"} {
 		if strings.Contains(body, `"model":"`+m+`"`) {
 			return m
 		}
@@ -54,7 +54,7 @@ func TestPipeline_ExhaustedNativeClaudeIsRemappedToGemini(t *testing.T) {
 	if !r.ok || r.status != http.StatusOK || r.attempts != 1 {
 		t.Fatalf("ok=%v status=%d attempts=%d err=%v", r.ok, r.status, r.attempts, r.err)
 	}
-	if got := upstreamModelOf(r.bodies[0]); got != "gemini-3.8-flash-tiered" {
+	if got := upstreamModelOf(r.bodies[0]); got != "gemini-3.5-flash-lite" {
 		t.Fatalf("upstream model = %s, want the Gemini fallback\n%.300s", got, r.bodies[0])
 	}
 }

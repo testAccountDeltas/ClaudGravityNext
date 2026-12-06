@@ -315,15 +315,15 @@ func TestRemapExhaustedNative3PModel(t *testing.T) {
 	accounts.GlobalSelector().RememberAffinity(conv, "tu-0@example.com")
 
 	for m, wantFallback := range map[string]string{
-		"claude-sonnet-4-6":        "gemini-3.8-flash-tiered",
+		"claude-sonnet-4-6":        "gemini-3.5-flash-lite",
 		"claude-opus-4-6-thinking": "gemini-4-hydrogen-tiered-xhigh",
-		"gpt-oss-120b-medium":      "gemini-3.8-flash-tiered",
+		"gpt-oss-120b-medium":      "gemini-3.5-flash-lite",
 	} {
 		if got := remapExhaustedNative3PModel(1, conv, body(m)); gjson.GetBytes(got, "model").String() != wantFallback {
 			t.Errorf("%s must move to %s when the sticky account has no 3P quota: %s", m, wantFallback, got)
 		}
 	}
-	for _, m := range []string{"claude-sonnet-4-5", "gemini-3.8-flash-tiered", ""} {
+	for _, m := range []string{"claude-sonnet-4-5", "gemini-3.5-flash-lite", ""} {
 		if got := remapExhaustedNative3PModel(1, conv, body(m)); gjson.GetBytes(got, "model").String() != m {
 			t.Errorf("%q is not a native 3P model and must be left alone: %s", m, got)
 		}
@@ -337,8 +337,8 @@ func TestRemapExhaustedNative3PModel(t *testing.T) {
 	// With family overrides pointing sonnet/opus to Claude 5.5, exhausted sticky accounts also remap to Gemini.
 	t.Cleanup(func() { tiering.SetFamilyOverrides(nil) })
 	tiering.SetFamilyOverrides(map[string]string{"sonnet": "claude-sonnet-5-5", "opus": "claude-opus-5-5"})
-	if got := remapExhaustedNative3PModel(1, conv, body("claude-sonnet-5-5")); gjson.GetBytes(got, "model").String() != "gemini-3.8-flash-tiered" {
-		t.Fatalf("overridden claude-sonnet-5-5 must remap to gemini-3.8-flash-tiered, got %s", got)
+	if got := remapExhaustedNative3PModel(1, conv, body("claude-sonnet-5-5")); gjson.GetBytes(got, "model").String() != "gemini-3.5-flash-lite" {
+		t.Fatalf("overridden claude-sonnet-5-5 must remap to gemini-3.5-flash-lite, got %s", got)
 	}
 	if got := remapExhaustedNative3PModel(1, conv, body("claude-opus-5-5")); gjson.GetBytes(got, "model").String() != "gemini-4-hydrogen-tiered-xhigh" {
 		t.Fatalf("overridden claude-opus-5-5 must remap to gemini-4-hydrogen-tiered-xhigh, got %s", got)

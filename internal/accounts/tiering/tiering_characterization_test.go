@@ -12,11 +12,11 @@ func TestResolveTieringAndEffort_OpusMapsToTieredModeAuto(t *testing.T) {
 	}
 }
 
-func TestResolveTieringAndEffort_FableMapsTo38FlashTiered(t *testing.T) {
+func TestResolveTieringAndEffort_FableMapsToFlashLiteModeAuto(t *testing.T) {
 	req := map[string]interface{}{"model": "claude-fable-5-2", "thinking": map[string]interface{}{"type": "enabled"}}
 	model, budget := ResolveTieringAndEffort(req, "main", "main")
-	if model != "gemini-3.8-flash-tiered" || budget != -1 {
-		t.Fatalf("expected fable 5.2 with no explicit effort to map to 3.8 flash tiered ModeAuto (-1), got model=%q budget=%d", model, budget)
+	if model != "gemini-3.5-flash-lite" || budget != -1 {
+		t.Fatalf("expected fable 5.2 with no explicit effort to map to gemini-3.5-flash-lite ModeAuto (-1), got model=%q budget=%d", model, budget)
 	}
 }
 
@@ -50,15 +50,15 @@ func TestResolveTieringAndEffort_ExplicitEffortLevels(t *testing.T) {
 		wantModel  string
 		wantBudget int
 	}{
-		{"low", "gemini-3.8-flash-low", 2048},
-		{"medium", "gemini-3.8-flash-medium", 8192},
-		{"high", "gemini-3.8-flash-high", 16384},
-		{"none", "gemini-3.8-flash-medium", 0},
+		{"low", "gemini-3.5-flash-lite", 2048},
+		{"medium", "gemini-3.5-flash-lite", 8192},
+		{"high", "gemini-3.5-flash-lite", 16384},
+		{"none", "gemini-3.5-flash-lite", 0},
 	}
 	for _, c := range cases {
 		// claude-sonnet-4-6 (unlike -4-5) is in the native-3P-preserved
 		// allowlist and is deliberately left unmapped — use a model that
-		// actually falls into the sonnet->gemini-3.8-flash mapping branch.
+		// actually falls into the sonnet->gemini-3.5-flash-lite mapping branch.
 		req := map[string]interface{}{
 			"model":         "claude-sonnet-4-5",
 			"thinking":      map[string]interface{}{"type": "enabled"},
@@ -156,8 +156,8 @@ func TestResolveTieringAndEffort_BareModelAlias(t *testing.T) {
 	}
 	fableReq := map[string]interface{}{"model": "fable"}
 	fableModel, _ := ResolveTieringAndEffort(fableReq, "main", "main")
-	if fableModel != "gemini-3.8-flash-tiered" {
-		t.Fatalf("the bare alias 'fable' must map to gemini-3.8-flash-tiered, got %q", fableModel)
+	if fableModel != "gemini-3.5-flash-lite" {
+		t.Fatalf("the bare alias 'fable' must map to gemini-3.5-flash-lite, got %q", fableModel)
 	}
 }
 

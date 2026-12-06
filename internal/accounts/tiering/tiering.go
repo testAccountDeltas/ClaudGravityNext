@@ -81,14 +81,22 @@ func ResolveTieringAndEffort(claudeReqJSON map[string]interface{}, reqClass stri
 	// 1. Explicit native models preservation, then family mapping by
 	// substring (so "us.anthropic.claude-opus-4-5-20250929-v1:0", "OPUS",
 	// "claude-sonnet-4-5[1m]" all behave like their bare alias).
+	//
+	// claudeFamily is kept around past this if-chain: sonnet/fable and
+	// haiku now both resolve to the literal same model string
+	// (gemini-3.5-flash-lite — see subtier.go's bareOnly), so step 2
+	// below can no longer tell them apart by model NAME alone and needs
+	// to know which claude family actually produced it.
+	claudeFamily := ""
 	if IsNativeModel(model) {
 		// Native 3P models supported by CloudCode - keep if explicitly requested
 	} else if fam := ModelFamily(model); fam != "" && familyOverride(fam) != "" {
 		model = familyOverride(fam) // operator mapped this family to a native model
 	} else if fam != "" {
+		claudeFamily = fam
 		switch fam {
 		case "sonnet":
-			model = "gemini-3.8-flash-medium"
+			model = "gemini-3.5-flash-lite"
 		case "haiku":
 			if isLiveCatalogLoaded() && isExactModelInCatalog("gemini-3.5-flash-lite") {
 				model = "gemini-3.5-flash-lite"
@@ -96,17 +104,24 @@ func ResolveTieringAndEffort(claudeReqJSON map[string]interface{}, reqClass stri
 				model = "gemini-2.5-flash"
 			}
 		case "fable", "mythos":
-			// Fable 5.2 / Mythos use Gemini 3.8 Flash tiered.
-			model = "gemini-3.8-flash-tiered"
+			// Fable 5.2 / Mythos: gemini-3.8-flash is retired (never seen
+			// in a 225-call live capture, captures_live_2026-12-06) — the
+			// real client's replacement for this class is the bare,
+			// non-tiered gemini-3.5-flash-lite (see subtier.go's bareOnly).
+			model = "gemini-3.5-flash-lite"
 		case "opus":
 			// Opus binds to Gemini 4 Hydrogen flagship tiered-xhigh.
 			model = "gemini-4-hydrogen-tiered-xhigh"
 		default:
-			model = "gemini-3.8-flash-tiered"
+			model = "gemini-3.5-flash-lite"
 		}
 	} else if model != "" && !strings.HasPrefix(model, "gemini-") {
 		// Fallback for unmapped or legacy models (claude-2.1, claude-instant, etc.)
-		model = "gemini-3.8-flash-tiered"
+		// — tiered the same as fable/default, not a raw passthrough, so
+		// step 2 below must not treat this as a direct gemini-3.5-flash-lite
+		// request (which would get Haiku's zero-budget treatment instead).
+		model = "gemini-3.5-flash-lite"
+		claudeFamily = "legacy"
 	}
 	// A Round 15 audit caught that an empty model (the request simply
 	// didn't set one) fell into the generic unmapped/legacy fallback
@@ -143,12 +158,26 @@ func ResolveTieringAndEffort(claudeReqJSON map[string]interface{}, reqClass stri
 		}
 	}
 
-	// 2. Dynamic sub-tier and budget mapping for multi-tier Gemini families
+	// 2. Dynamic sub-tier and budget mapping for multi-tier Gemini families.
+	// Skipped for Haiku even though it now shares gemini-3.5-flash-lite's
+	// exact model name with the sonnet/fable bareOnly spec (subtier.go):
+	// Haiku's whole point is a fast, thinking-free response (the
+	// isHaikuFastFlashModel branch below), a different budget policy than
+	// sonnet/fable's tiered one despite the identical model id. Gated on
+	// claudeFamily (which family actually produced this model string),
+	// not on the string itself — a RAW gemini-3.5-flash-lite request with
+	// no claude-family mapping at all (claudeFamily == "") still gets the
+	// cheap/fast treatment via isHaikuFastFlashModel below.
 	budget := 8192 // default medium
 
-	if resolvedModel, resolvedBudget, ok := resolveGeminiSubTier(
-		model, effort, reqClass, midClass, isLightweightSubagent, midThinkingBudget, maxThinkingBudget,
-	); ok {
+	if resolvedModel, resolvedBudget, ok := func() (string, int, bool) {
+		if claudeFamily == "haiku" || (claudeFamily == "" && isHaikuFastFlashModel(model)) {
+			return "", 0, false
+		}
+		return resolveGeminiSubTier(
+			model, effort, reqClass, midClass, isLightweightSubagent, midThinkingBudget, maxThinkingBudget,
+		)
+	}(); ok {
 		model = resolvedModel
 		budget = resolvedBudget
 	} else if strings.HasSuffix(model, "-tiered") {

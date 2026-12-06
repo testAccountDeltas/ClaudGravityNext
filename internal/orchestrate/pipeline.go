@@ -181,7 +181,7 @@ func (o *Orchestrator) execute(ctx context.Context, p *reqctx.Params, st *reqctx
 			if tiering.IsNative3PUpstream(baseModelName) {
 				knownInCat, availInCat := accounts.ModelCatalog().AccountModelStatus(attemptState.ActiveAccount.Email, baseModelName)
 				if (knownInCat && !availInCat) || (!knownInCat && ratelimit.IsNative3PModelExhausted(attemptState.ActiveAccount)) {
-					fallback := "gemini-3.8-flash-tiered"
+					fallback := "gemini-3.5-flash-lite"
 					if strings.Contains(strings.ToLower(baseModelName), "opus") {
 						fallback = "gemini-4-hydrogen-tiered-xhigh"
 					}
@@ -194,10 +194,12 @@ func (o *Orchestrator) execute(ctx context.Context, p *reqctx.Params, st *reqctx
 		var directURL string
 		if !p.IsAntigravity {
 			modelName := attemptState.ResolvedModelName
-			if strings.HasPrefix(modelName, "gemini-3.8-flash") {
-				// tiering's model names are Antigravity/CloudCode-
-				// internal aliases the public Gemini Developer API
-				// doesn't recognize.
+			if modelName == "gemini-3.5-flash-lite" {
+				// tiering's sonnet/fable target is CloudCode/Antigravity-
+				// internal (bareOnly, see subtier.go) and the public
+				// Gemini Developer API doesn't recognize it the same
+				// way — remap to a plain public-API model, same as the
+				// retired gemini-3.8-flash aliases did before it.
 				modelName = "gemini-2.5-flash"
 				attemptState.ResolvedModelName = modelName
 			} else if strings.HasPrefix(modelName, "gemini-4-hydrogen") {

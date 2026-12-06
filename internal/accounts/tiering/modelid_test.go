@@ -33,8 +33,8 @@ func TestResolveTieringNormalisedAliases(t *testing.T) {
 	}
 	for _, id := range []string{"claude-fable-5-2", "fable"} {
 		m, _ := ResolveTieringAndEffort(map[string]interface{}{"model": id}, "", "")
-		if m != "gemini-3.8-flash-tiered" {
-			t.Errorf("%s -> %s, want gemini-3.8-flash-tiered", id, m)
+		if m != "gemini-3.5-flash-lite" {
+			t.Errorf("%s -> %s, want gemini-3.5-flash-lite", id, m)
 		}
 	}
 	m, _ := ResolveTieringAndEffort(map[string]interface{}{"model": "eu.anthropic.claude-3-5-haiku-20241022-v1:0"}, "", "")
@@ -42,11 +42,11 @@ func TestResolveTieringNormalisedAliases(t *testing.T) {
 		t.Errorf("haiku bedrock -> %s", m)
 	}
 	m, _ = ResolveTieringAndEffort(map[string]interface{}{"model": "bedrock/claude-sonnet-4-5-20250929"}, "", "")
-	if m != "gemini-3.8-flash-medium" {
+	if m != "gemini-3.5-flash-lite" {
 		t.Errorf("sonnet bedrock -> %s", m)
 	}
 	m, _ = ResolveTieringAndEffort(map[string]interface{}{"model": "gpt-4o"}, "", "")
-	if m != "gemini-3.8-flash-tiered" {
+	if m != "gemini-3.5-flash-lite" {
 		t.Errorf("unknown -> %s", m)
 	}
 }
@@ -63,11 +63,11 @@ func TestCompactionWorkflowTier(t *testing.T) {
 			t.Errorf("%s opus without thinking: %s/%d", class, m, b)
 		}
 		m, b = ResolveTieringAndEffort(map[string]interface{}{"model": "claude-fable-5-2", "thinking": th}, class, "")
-		if m != "gemini-3.8-flash-medium" || b != 8192 {
+		if m != "gemini-3.5-flash-lite" || b != 8192 {
 			t.Errorf("%s fable with thinking: %s/%d", class, m, b)
 		}
 		m, b = ResolveTieringAndEffort(map[string]interface{}{"model": "claude-fable-5-2"}, class, "")
-		if m != "gemini-3.8-flash-medium" || b != 0 {
+		if m != "gemini-3.5-flash-lite" || b != 0 {
 			t.Errorf("%s fable without thinking: %s/%d", class, m, b)
 		}
 	}

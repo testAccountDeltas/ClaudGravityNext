@@ -16,9 +16,13 @@ func TestResolveTieringAndEffort_EffortLevelsAreFixedBudgetsExceptXhigh(t *testi
 	// traffic capture (captures_live_2026-12-06 in the agyCli reference):
 	// the real client never uses ModeAuto for this specific model, only
 	// a fixed numeric thinkingLevel (handled in translate/generation.go).
-	// "max" is unconfirmed and keeps the tiered model + explicit budget.
-	// gemini-3.8-flash's equivalent tiers have no confirmed data at all
-	// and are unchanged.
+	// "max" is unconfirmed and keeps the model + explicit budget.
+	// gemini-3.8-flash is retired: a 225-call live capture never sent it,
+	// and the gateway's own live Google catalog confirms -low/-medium/
+	// -high variants of it never existed at all (only the bare
+	// "-tiered" form was ever real). sonnet/fable now route to the bare,
+	// non-tiered gemini-3.5-flash-lite for every tier (subtier.go's
+	// bareOnly): the model name never changes, only the budget below.
 	cases := map[string]map[string]want{
 		"opus": {
 			"low":       {"gemini-4-hydrogen-low", 2048},
@@ -30,21 +34,21 @@ func TestResolveTieringAndEffort_EffortLevelsAreFixedBudgetsExceptXhigh(t *testi
 			"":          {"gemini-4-hydrogen-xhigh", -1},
 		},
 		"claude-fable-5-2": {
-			"low":       {"gemini-3.8-flash-low", 2048},
-			"medium":    {"gemini-3.8-flash-medium", 8192},
-			"high":      {"gemini-3.8-flash-high", 16384},
-			"xhigh":     {"gemini-3.8-flash-tiered", -1},
-			"max":       {"gemini-3.8-flash-tiered", 65535},
-			"ultracode": {"gemini-3.8-flash-tiered", -1},
-			"":          {"gemini-3.8-flash-tiered", -1},
+			"low":       {"gemini-3.5-flash-lite", 2048},
+			"medium":    {"gemini-3.5-flash-lite", 8192},
+			"high":      {"gemini-3.5-flash-lite", 16384},
+			"xhigh":     {"gemini-3.5-flash-lite", -1},
+			"max":       {"gemini-3.5-flash-lite", 65535},
+			"ultracode": {"gemini-3.5-flash-lite", -1},
+			"":          {"gemini-3.5-flash-lite", -1},
 		},
 		"sonnet": {
-			"low":    {"gemini-3.8-flash-low", 2048},
-			"medium": {"gemini-3.8-flash-medium", 8192},
-			"high":   {"gemini-3.8-flash-high", 16384},
-			"xhigh":  {"gemini-3.8-flash-tiered", -1},
-			"max":    {"gemini-3.8-flash-tiered", 65535},
-			"":       {"gemini-3.8-flash-medium", 8192},
+			"low":    {"gemini-3.5-flash-lite", 2048},
+			"medium": {"gemini-3.5-flash-lite", 8192},
+			"high":   {"gemini-3.5-flash-lite", 16384},
+			"xhigh":  {"gemini-3.5-flash-lite", -1},
+			"max":    {"gemini-3.5-flash-lite", 65535},
+			"":       {"gemini-3.5-flash-lite", -1},
 		},
 	}
 	thinking := map[string]map[string]interface{}{

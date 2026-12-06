@@ -15,13 +15,25 @@ type tierSpec struct {
 	// no confirmed data for this family — gemini-3.8-flash's xhigh
 	// behavior is still unconfirmed, so it keeps using tieredModel.
 	xhighModel string
+	// bareOnly: this family's model name never changes across effort
+	// tiers — every tier sends the same bare prefix, with the tier
+	// carried only by thinkingBudget/thinkingLevel (set generically in
+	// translate/generation.go for any budget <= 16384, independent of
+	// model name). Confirmed for gemini-3.5-flash-lite by a live capture
+	// (captures_live_2026-12-06): every call used the identical bare
+	// model name; only thinkingConfig varied.
+	bareOnly bool
 }
 
 var geminiSubTierSpecs = []tierSpec{
 	{
-		prefix:      "gemini-3.8-flash",
-		tieredModel: "gemini-3.8-flash-tiered",
-		noneModel:   "gemini-3.8-flash-medium",
+		// gemini-3.8-flash is retired: a live traffic capture
+		// (captures_live_2026-12-06, 225 calls) never sent it even once —
+		// the real client now uses gemini-3.5-flash-lite for this class.
+		prefix:      "gemini-3.5-flash-lite",
+		tieredModel: "gemini-3.5-flash-lite",
+		noneModel:   "gemini-3.5-flash-lite",
+		bareOnly:    true,
 	},
 	{
 		prefix:      "gemini-4-hydrogen",
@@ -65,6 +77,9 @@ func resolveGeminiSubTier(
 		strings.HasPrefix(model, spec.prefix+"-tiered-")
 
 	res := func(chosen string, b int) (string, int, bool) {
+		if spec.bareOnly {
+			chosen = spec.prefix
+		}
 		return pickAvailableTierModel(chosen, spec), b, true
 	}
 

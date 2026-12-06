@@ -5,7 +5,7 @@ import "testing"
 func TestFamilyOverride_SonnetToNative(t *testing.T) {
 	t.Cleanup(func() { SetFamilyOverrides(nil) })
 	req := func() map[string]interface{} { return map[string]interface{}{"model": "claude-sonnet-4-5"} }
-	if m, _ := ResolveTieringAndEffort(req(), "main", ""); m != "gemini-3.8-flash-medium" {
+	if m, _ := ResolveTieringAndEffort(req(), "main", ""); m != "gemini-3.5-flash-lite" {
 		t.Fatalf("default sonnet must stay on Gemini, got %s", m)
 	}
 	if sk := SetFamilyOverrides(map[string]string{"sonnet": "claude-sonnet-4-6", "opus": "nonsense", "x": "claude-sonnet-4-6"}); len(sk) != 2 {
@@ -28,8 +28,8 @@ func TestFamilyOverride_Claude55AndAutoAndDynamicCatalog(t *testing.T) {
 	})
 
 	// Without overrides, claude-sonnet-5-5 and claude-opus-5-5 still route to Gemini.
-	if m, _ := ResolveTieringAndEffort(map[string]interface{}{"model": "claude-sonnet-5-5"}, "main", ""); m != "gemini-3.8-flash-medium" {
-		t.Fatalf("default claude-sonnet-5-5 must map to gemini-3.8-flash-medium, got %s", m)
+	if m, _ := ResolveTieringAndEffort(map[string]interface{}{"model": "claude-sonnet-5-5"}, "main", ""); m != "gemini-3.5-flash-lite" {
+		t.Fatalf("default claude-sonnet-5-5 must map to gemini-3.5-flash-lite, got %s", m)
 	}
 	if m, _ := ResolveTieringAndEffort(map[string]interface{}{"model": "claude-opus-5-5"}, "main", ""); m != "gemini-4-hydrogen-xhigh" {
 		t.Fatalf("default claude-opus-5-5 must map to gemini-4-hydrogen-xhigh, got %s", m)
@@ -132,6 +132,14 @@ func TestFamilyOverride_Claude55AndAutoAndDynamicCatalog(t *testing.T) {
 	}
 }
 
+// TestSubTierFallbackToLiveTieredModelWhenSubTiersAbsent proves
+// pickAvailableTierModel's catalog fallback: when a family's suffixed
+// sub-tier model (gemini-4-hydrogen-low/-high) is absent from the live
+// catalog, resolution falls back to the family's unified tiered model
+// instead of requesting an id Google doesn't serve. sonnet/fable's
+// family (gemini-3.5-flash-lite) is bareOnly and never produces a
+// suffixed name to begin with, so this fallback no longer applies to
+// them — hydrogen (opus) is the only family left where it's exercised.
 func TestSubTierFallbackToLiveTieredModelWhenSubTiersAbsent(t *testing.T) {
 	t.Cleanup(func() {
 		SetFamilyOverrides(nil)
@@ -141,7 +149,7 @@ func TestSubTierFallbackToLiveTieredModelWhenSubTiersAbsent(t *testing.T) {
 
 	SetCatalogLoadedChecker(func() bool { return true })
 	SetExactCatalogModelChecker(func(id string) bool {
-		return id == "gemini-3.8-flash-tiered"
+		return id == "gemini-4-hydrogen-tiered-xhigh"
 	})
 
 	for _, tc := range []struct {
@@ -149,12 +157,10 @@ func TestSubTierFallbackToLiveTieredModelWhenSubTiersAbsent(t *testing.T) {
 		effort     string
 		wantBudget int
 	}{
-		{"claude-fable-5-2", "low", 2048},
-		{"claude-fable-5-2", "medium", 8192},
-		{"claude-fable-5-2", "high", 16384},
-		{"claude-fable-5-2", "xhigh", -1},
-		{"claude-sonnet-5-5", "high", 16384},
-		{"claude-sonnet-5-5", "", 8192},
+		{"claude-opus-4-5", "low", 2048},
+		{"claude-opus-4-5", "medium", 8192},
+		{"claude-opus-4-5", "high", 16384},
+		{"claude-opus-4-5", "xhigh", -1},
 	} {
 		req := map[string]interface{}{
 			"model":    tc.model,
@@ -164,8 +170,8 @@ func TestSubTierFallbackToLiveTieredModelWhenSubTiersAbsent(t *testing.T) {
 			req["output_config"] = map[string]interface{}{"effort": tc.effort}
 		}
 		m, b := ResolveTieringAndEffort(req, "main", "")
-		if m != "gemini-3.8-flash-tiered" || b != tc.wantBudget {
-			t.Errorf("%s effort=%q: got (%s, %d), want (gemini-3.8-flash-tiered, %d)", tc.model, tc.effort, m, b, tc.wantBudget)
+		if m != "gemini-4-hydrogen-tiered-xhigh" || b != tc.wantBudget {
+			t.Errorf("%s effort=%q: got (%s, %d), want (gemini-4-hydrogen-tiered-xhigh, %d)", tc.model, tc.effort, m, b, tc.wantBudget)
 		}
 	}
 }

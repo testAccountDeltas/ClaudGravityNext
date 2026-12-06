@@ -121,7 +121,7 @@ func tryQuotaProbeIntercept(clientKey string, tenant config.TenantConfig, bodyBy
 		return false
 	}
 	acc := accounts.GlobalSelector().GetOrAssignStickyAccount(clientKey, tenant)
-	ratelimit.ApplyHeaders(w.Header(), acc, "gemini-3.8-flash-tiered")
+	ratelimit.ApplyHeaders(w.Header(), acc, "gemini-3.5-flash-lite")
 
 	// GAP-ACC-02: this always echoed the literal "claude-opus-5-5"
 	// regardless of which model the client actually probed with —

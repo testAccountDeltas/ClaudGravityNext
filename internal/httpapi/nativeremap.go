@@ -51,7 +51,7 @@ func remapExhaustedNative3PModel(rid uint64, convAnchor string, bodyBytes []byte
 	} else if !ratelimit.IsNative3PModelExhausted(peekAcc) {
 		return bodyBytes
 	}
-	fallback := "gemini-3.8-flash-tiered"
+	fallback := "gemini-3.5-flash-lite"
 	if strings.Contains(strings.ToLower(reqModel), "opus") {
 		fallback = "gemini-4-hydrogen-tiered-xhigh"
 	}

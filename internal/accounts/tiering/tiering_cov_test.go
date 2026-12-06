@@ -32,20 +32,20 @@ func TestCov_ResolveTiering(t *testing.T) {
 		{"opus no effort adaptive", "claude-opus-4-5", "", "", "", map[string]interface{}{"type": "adaptive"}, "gemini-4-hydrogen-xhigh", -1},
 		{"opus low", "claude-opus-4-5", "low", "", "", covEnabled(nil), "gemini-4-hydrogen-low", 2048},
 		{"opus off", "claude-opus-4-5", "off", "", "", covEnabled(nil), "gemini-4-hydrogen-low", 0},
-		{"fable 5.2 default adaptive", "claude-fable-5-2", "", "", "", map[string]interface{}{"type": "adaptive"}, "gemini-3.8-flash-tiered", -1},
-		{"fable 5.2 low", "claude-fable-5-2", "low", "", "", covEnabled(nil), "gemini-3.8-flash-low", 2048},
-		{"fable 5.2 max", "claude-fable-5-2", "max", "", "", covEnabled(nil), "gemini-3.8-flash-tiered", 65535},
-		{"sonnet high", "claude-sonnet-4-5", "high", "", "", covEnabled(nil), "gemini-3.8-flash-high", 16384},
-		{"sonnet medium", "claude-sonnet-4-5", "medium", "", "", covEnabled(nil), "gemini-3.8-flash-medium", 8192},
-		{"sonnet low", "claude-sonnet-4-5", "low", "", "", covEnabled(nil), "gemini-3.8-flash-low", 2048},
-		{"sonnet max", "sonnet", "max", "", "", covEnabled(nil), "gemini-3.8-flash-tiered", 65535},
-		{"sonnet default", "sonnet", "", "", "", covEnabled(nil), "gemini-3.8-flash-medium", 8192},
-		{"sonnet explicit budget", "sonnet", "", "", "", covEnabled(1234), "gemini-3.8-flash-medium", 1234},
-		{"sonnet explicit int64 budget", "sonnet", "", "", "", covEnabled(int64(500)), "gemini-3.8-flash-medium", 500},
-		{"sonnet float budget zero", "sonnet", "", "", "", covEnabled(float64(0)), "gemini-3.8-flash-medium", 0},
+		{"fable 5.2 default adaptive", "claude-fable-5-2", "", "", "", map[string]interface{}{"type": "adaptive"}, "gemini-3.5-flash-lite", -1},
+		{"fable 5.2 low", "claude-fable-5-2", "low", "", "", covEnabled(nil), "gemini-3.5-flash-lite", 2048},
+		{"fable 5.2 max", "claude-fable-5-2", "max", "", "", covEnabled(nil), "gemini-3.5-flash-lite", 65535},
+		{"sonnet high", "claude-sonnet-4-5", "high", "", "", covEnabled(nil), "gemini-3.5-flash-lite", 16384},
+		{"sonnet medium", "claude-sonnet-4-5", "medium", "", "", covEnabled(nil), "gemini-3.5-flash-lite", 8192},
+		{"sonnet low", "claude-sonnet-4-5", "low", "", "", covEnabled(nil), "gemini-3.5-flash-lite", 2048},
+		{"sonnet max", "sonnet", "max", "", "", covEnabled(nil), "gemini-3.5-flash-lite", 65535},
+		{"sonnet default", "sonnet", "", "", "", covEnabled(nil), "gemini-3.5-flash-lite", -1},
+		{"sonnet explicit budget", "sonnet", "", "", "", covEnabled(1234), "gemini-3.5-flash-lite", 1234},
+		{"sonnet explicit int64 budget", "sonnet", "", "", "", covEnabled(int64(500)), "gemini-3.5-flash-lite", 500},
+		{"sonnet float budget zero", "sonnet", "", "", "", covEnabled(float64(0)), "gemini-3.5-flash-lite", 0},
 		{"no thinking field => 0", "opus", "high", "", "", nil, "gemini-4-hydrogen-high", 0},
 		{"thinking disabled", "opus", "high", "", "", map[string]interface{}{"type": "disabled"}, "gemini-4-hydrogen-high", 0},
-		{"legacy bare budget", "sonnet", "", "", "", map[string]interface{}{"budget_tokens": 700}, "gemini-3.8-flash-medium", 700},
+		{"legacy bare budget", "sonnet", "", "", "", map[string]interface{}{"budget_tokens": 700}, "gemini-3.5-flash-lite", 700},
 		{"aux capped", "opus", "max", "auxiliary", "", covEnabled(30000), "gemini-4-hydrogen-low", 2048},
 		{"aux adaptive stays cheap", "opus", "", "auxiliary", "", map[string]interface{}{"type": "adaptive"}, "gemini-4-hydrogen-low", 2048},
 		{"explore subagent", "opus", "max", "subagent", "sub:Explore", covEnabled(nil), "gemini-4-hydrogen-low", 2048},
@@ -63,7 +63,7 @@ func TestCov_ResolveTiering(t *testing.T) {
 		{"native sonnet-4-6 aux", "claude-sonnet-4-6", "", "auxiliary", "", covEnabled(nil), "claude-sonnet-4-6", 2048},
 		{"opus thinking native", "claude-opus-4-6-thinking", "", "", "", covEnabled(nil), "claude-opus-4-6-thinking", -1},
 		{"gpt-oss default", "gpt-oss-120b-medium", "", "", "", covEnabled(nil), "gpt-oss-120b-medium", 8192},
-		{"legacy fallback", "claude-2.1", "", "", "", covEnabled(nil), "gemini-3.8-flash-tiered", -1},
+		{"legacy fallback", "claude-2.1", "", "", "", covEnabled(nil), "gemini-3.5-flash-lite", -1},
 		{"empty model preserved", "", "", "", "", covEnabled(nil), "", 8192},
 		{"gemini passthrough", "gemini-3-pro", "", "", "", covEnabled(nil), "gemini-3-pro", 8192},
 		{"gemini -high suffix", "gemini-x-high", "", "", "", covEnabled(nil), "gemini-x-high", 16384},
@@ -103,13 +103,13 @@ func TestCov_ResolveTiering_MessageLevelEffort(t *testing.T) {
 		},
 	}
 	m, b := ResolveTieringAndEffort(req, "", "")
-	if m != "gemini-3.8-flash-high" || b != 16384 {
+	if m != "gemini-3.5-flash-lite" || b != 16384 {
 		t.Fatalf("latest message effort must win: %s %d", m, b)
 	}
 	// Top-level effort beats message-level.
 	req2 := covReq("sonnet", "low", covEnabled(nil))
 	req2["messages"] = req["messages"]
-	if m, _ := ResolveTieringAndEffort(req2, "", ""); m != "gemini-3.8-flash-low" {
+	if m, _ := ResolveTieringAndEffort(req2, "", ""); m != "gemini-3.5-flash-lite" {
 		t.Fatalf("top-level must win: %s", m)
 	}
 }
