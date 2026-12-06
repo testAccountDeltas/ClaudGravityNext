@@ -44,7 +44,25 @@ func sessionBucketKey(p *reqctx.Params) string {
 // must look, to Google, like switching to a different client instance,
 // not the same one continuing.
 func resolveCascadeContext(p *reqctx.Params, bucketKey, accountEmail, accessToken string) (cascade.Info, string) {
-	casc := cascade.Advance(bucketKey+":"+accountEmail, p.SessionID+":"+accountEmail)
+	// parentBucketKey decides whose cascade this call is rooted under.
+	// A REAL subagent (InstanceID != "") is rooted under the main
+	// thread's own key — confirmed against a live capture, which showed
+	// subagent_type:"research" with parent_cascade_id pointing at the
+	// root conversation. "auxiliary" (title/summary generation,
+	// InstanceID=="") has no such confirmation at all: inventing a
+	// parent/child relationship and a labels.subagent_type:"auxiliary"
+	// the real client has never been observed sending
+	// (AUDIT_ACCOUNT_BANS_FULL_2026-12-06.md) is an unconfirmed
+	// extrapolation this gateway shouldn't make. Giving it its own
+	// self-rooted cascade (parentBucketKey == bucketKey, so
+	// CascadeID == RootCascadeID) keeps its separate session bucket
+	// (still needed so it never collides with the main thread's sessionId/
+	// cache) without sending that invented relationship.
+	parentBucketKey := bucketKey
+	if p.InstanceID != "" {
+		parentBucketKey = p.SessionID
+	}
+	casc := cascade.Advance(bucketKey+":"+accountEmail, parentBucketKey+":"+accountEmail)
 
 	subagentType := ""
 	if casc.CascadeID != casc.RootCascadeID {
