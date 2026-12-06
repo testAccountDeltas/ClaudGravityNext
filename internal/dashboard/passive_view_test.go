@@ -20,7 +20,18 @@ func TestDashboard_ViewingDoesNotCallGoogle(t *testing.T) {
 	time.Sleep(200 * time.Millisecond)
 
 	var calls atomic.Int32
-	restore := accounts.SetHTTPClientForTest(&http.Client{Transport: stubTransport(func(*http.Request) (*http.Response, error) {
+	restore := accounts.SetHTTPClientForTest(&http.Client{Transport: stubTransport(func(r *http.Request) (*http.Response, error) {
+		// A stray background goroutine from an EARLIER test's successful
+		// RefreshAccessToken (triggerProjectIDProbe's own loadCodeAssist/
+		// onboardUser calls — it has no test-mode guard, since
+		// projectid_test.go in internal/accounts tests it directly) can
+		// still be in flight when this test's stub becomes active under
+		// `go test -shuffle=on`, inflating this exact-zero-calls assertion.
+		for _, ep := range []string{"loadCodeAssist", "onboardUser", "fetchAdminControls", "fetchUserInfo", "listExperiments"} {
+			if strings.Contains(r.URL.String(), ep) {
+				return &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(`{}`))}, nil
+			}
+		}
 		calls.Add(1)
 		return &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(`{}`))}, nil
 	})})

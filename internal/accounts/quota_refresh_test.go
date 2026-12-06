@@ -12,7 +12,19 @@ import (
 func quotaCounter(t *testing.T) *atomic.Int32 {
 	t.Helper()
 	var n atomic.Int32
-	withStubbedHTTPClient(t, roundTripperFunc(func(*http.Request) (*http.Response, error) {
+	withStubbedHTTPClient(t, roundTripperFunc(func(r *http.Request) (*http.Response, error) {
+		// See countingStub's identical filter (helpers_test.go): a stray
+		// background goroutine from an EARLIER test's successful
+		// RefreshAccessToken (triggerProjectIDProbe's own loadCodeAssist/
+		// onboardUser calls — it has no testing.Testing() guard, since
+		// projectid_test.go tests it directly) can still be in flight when
+		// THIS test's stub becomes active under `go test -shuffle=on`,
+		// inflating an exact-call-count assertion nondeterministically.
+		for _, ep := range backgroundNoiseEndpoints {
+			if strings.Contains(r.URL.String(), ep) {
+				return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{}`)), Header: http.Header{}}, nil
+			}
+		}
 		n.Add(1)
 		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"groups":[]}`)), Header: http.Header{}}, nil
 	}))

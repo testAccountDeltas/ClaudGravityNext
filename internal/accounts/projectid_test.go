@@ -40,7 +40,36 @@ func (f roundTripperFunc) RoundTrip(r *http.Request) (*http.Response, error) {
 func withStubbedHTTPClient(t *testing.T, rt http.RoundTripper) {
 	t.Helper()
 	restore := SetHTTPClientForTest(&http.Client{Transport: rt})
-	t.Cleanup(restore)
+	t.Cleanup(func() {
+		waitForNoProbesInFlight(t)
+		restore()
+	})
+}
+
+// waitForNoProbesInFlight waits (briefly, bounded) for every
+// triggerProjectIDProbe goroutine to finish before a test's own stubbed
+// HTTP client is torn down. RefreshAccessToken fires that probe
+// unconditionally on a successful refresh, and it does its real work in
+// its OWN internal goroutine (not guarded by testing.Testing(), since
+// projectid_test.go tests it directly) — without this wait, a probe a
+// test started could still be mid-flight when t.Cleanup swaps the client
+// back, and its loadCodeAssist/onboardUser call would then land on
+// whatever LATER test's stub happens to be active, inflating that test's
+// own exact-call-count assertion under `go test -shuffle=on`.
+func waitForNoProbesInFlight(t *testing.T) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		empty := true
+		projectIDProbeInFlight.Range(func(_, _ any) bool {
+			empty = false
+			return false
+		})
+		if empty {
+			return
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
 }
 
 func waitForProbeToFinish(t *testing.T, email string) {

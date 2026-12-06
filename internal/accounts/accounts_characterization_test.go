@@ -269,15 +269,26 @@ func TestExchangeAuthCode_UserinfoCallCarriesAntigravityUserAgent(t *testing.T) 
 		t.Fatalf("InitAccountManager: %v", err)
 	}
 	var userinfoUA string
-	restore := SetHTTPClientForTest(&http.Client{Transport: roundTripperFunc(func(r *http.Request) (*http.Response, error) {
-		if strings.Contains(r.URL.String(), "userinfo") {
+	// withStubbedHTTPClient (not a raw SetHTTPClientForTest) so its
+	// cleanup waits for the triggerProjectIDProbe goroutine a successful
+	// ExchangeAuthCode starts — otherwise that probe's loadCodeAssist call
+	// can still be in flight when this test ends, landing on whatever
+	// LATER test's stub happens to be active next.
+	withStubbedHTTPClient(t, roundTripperFunc(func(r *http.Request) (*http.Response, error) {
+		switch {
+		case strings.Contains(r.URL.String(), "userinfo"):
 			userinfoUA = r.Header.Get("User-Agent")
 			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"email":"new-acc@example.com"}`)), Header: http.Header{}}, nil
+		case strings.Contains(r.URL.String(), "loadCodeAssist"):
+			// Resolve the project-id probe immediately (a real project id,
+			// no onboardUser round-trip) so its goroutine finishes fast
+			// instead of lingering past this test's own cleanup.
+			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"cloudaicompanionProject":"test-project"}`)), Header: http.Header{}}, nil
+		default:
+			// token exchange
+			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"access_token":"a","refresh_token":"r","expires_in":3600}`)), Header: http.Header{}}, nil
 		}
-		// token exchange
-		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"access_token":"a","refresh_token":"r","expires_in":3600}`)), Header: http.Header{}}, nil
-	})})
-	t.Cleanup(restore)
+	}))
 
 	if _, err := ExchangeAuthCode("fake-code"); err != nil {
 		t.Fatalf("ExchangeAuthCode error = %v", err)
