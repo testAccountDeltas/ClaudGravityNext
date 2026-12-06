@@ -30,7 +30,11 @@ func (h *hostLog) add(host string) {
 	h.mu.Unlock()
 }
 
-func TestExecute_LocationGateRotatesToTheNextHostOnTheSameAccount(t *testing.T) {
+func TestExecute_LocationGateRetriesOnTheSameAccount(t *testing.T) {
+	// Only one upstream host remains (warmup.MainInferenceHosts — sandbox
+	// host removed, see payload.go), so a location gate retries on the
+	// same host rather than rotating hosts, but still without swapping
+	// the account.
 	var hl hostLog
 	r := runExec(t, execOpts{nAcc: 2, up: func(n int, req *http.Request, _ string) (*http.Response, error) {
 		hl.add(req.URL.Host)
@@ -41,9 +45,6 @@ func TestExecute_LocationGateRotatesToTheNextHostOnTheSameAccount(t *testing.T) 
 	}})
 	if !r.ok || r.status != 200 || r.attempts != 2 {
 		t.Fatalf("ok=%v status=%d attempts=%d err=%v", r.ok, r.status, r.attempts, r.err)
-	}
-	if hl.hosts[0] == hl.hosts[1] {
-		t.Fatalf("the retry must go to a different host, both used %s", hl.hosts[0])
 	}
 	if r.auths[0] != r.auths[1] {
 		t.Fatal("a location gate is the host's verdict: the account must not be swapped")

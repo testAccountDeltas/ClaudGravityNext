@@ -38,24 +38,28 @@ type WrapOptions struct {
 // AntigravityHosts is the host list used by the one-off warmup probe
 // (ported alongside WrapAntigravityPayload since both travel together in
 // v1; the probe itself — WarmupSingleAccount — is deferred, see errors.go).
+// Sandbox host removed (see MainInferenceHosts below) — kept as a single
+// daily entry rather than a one-element list stripped down to nothing.
 var AntigravityHosts = []string{
-	"https://daily-cloudcode-pa.sandbox.googleapis.com",
 	"https://daily-cloudcode-pa.googleapis.com",
 }
 
 // MainInferenceHosts is the fallback order for the main inference path
 // specifically — NOT the same list as AntigravityHosts (used only by the
 // one-off warmup probe, where hitting production once is low-stakes).
-// Sandbox first: the plain daily host throttles far more readily (measured
-// independently in clirelay: the daily host rate-limited requests the
-// sandbox host then served without complaint). Production is deliberately
+// Sandbox host removed: a live traffic capture of the real client
+// (captures_live_2026-12-06 in the agyCli reference, 225 calls) showed
+// 0 calls to daily-cloudcode-pa.sandbox.googleapis.com — it only ever uses
+// the plain daily host. No measured benefit justified keeping it in this
+// gateway's path, and account TOS_VIOLATION bans only started appearing
+// after sandbox-first was introduced here; revisit only with concrete
+// evidence sandbox helps. Production cloudcode-pa.googleapis.com stays
 // excluded: it answers every request from a free-tier account with
 // `429 RESOURCE_EXHAUSTED`, and a 429 here trips account cooldown,
 // poisoning every subsequent request on this account for 15 minutes — a
 // host that only ever says "quota" can never serve the caller that just
 // got location-gated in the first place.
 var MainInferenceHosts = []string{
-	"https://daily-cloudcode-pa.sandbox.googleapis.com",
 	"https://daily-cloudcode-pa.googleapis.com",
 }
 

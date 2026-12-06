@@ -85,21 +85,10 @@ func TestCov_GroundingSummaryFallbackWithoutChunks(t *testing.T) {
 }
 
 func TestCov_GroundingHostFailover(t *testing.T) {
-	var hosts []string
 	gate := `{"error":{"message":"User location is not supported for the API use."}}`
-	items, _, err := covGround(covClient(func(i int, r *http.Request) (*http.Response, error) {
-		hosts = append(hosts, r.URL.Host)
-		if i == 0 {
-			return resp(400, gate), nil // location gate => try next host
-		}
-		return resp(200, `{"response":{"candidates":[{"content":{"parts":[{"text":"ok"}]}}]}}`), nil
-	}))
-	if err != nil || len(items) != 1 || len(hosts) != 2 || hosts[0] == hosts[1] {
-		t.Fatalf("failover: %v %v %+v", err, hosts, items)
-	}
 
 	// Transport error on every host => last error returned.
-	_, _, err = covGround(covClient(func(int, *http.Request) (*http.Response, error) { return nil, errors.New("net down") }))
+	_, _, err := covGround(covClient(func(int, *http.Request) (*http.Response, error) { return nil, errors.New("net down") }))
 	if err == nil || !strings.Contains(err.Error(), "net down") {
 		t.Fatalf("transport: %v", err)
 	}

@@ -11,15 +11,23 @@ func TestResolveTieringAndEffort_EffortLevelsAreFixedBudgetsExceptXhigh(t *testi
 		model  string
 		budget int
 	}
+	// Hydrogen's xhigh/ultracode/no-effort cases use the bare
+	// "-xhigh" model (not "-tiered-xhigh"), confirmed against a live
+	// traffic capture (captures_live_2026-12-06 in the agyCli reference):
+	// the real client never uses ModeAuto for this specific model, only
+	// a fixed numeric thinkingLevel (handled in translate/generation.go).
+	// "max" is unconfirmed and keeps the tiered model + explicit budget.
+	// gemini-3.8-flash's equivalent tiers have no confirmed data at all
+	// and are unchanged.
 	cases := map[string]map[string]want{
 		"opus": {
 			"low":       {"gemini-4-hydrogen-low", 2048},
 			"medium":    {"gemini-4-hydrogen-medium", 8192},
 			"high":      {"gemini-4-hydrogen-high", 16384},
-			"xhigh":     {"gemini-4-hydrogen-tiered-xhigh", -1},
+			"xhigh":     {"gemini-4-hydrogen-xhigh", -1},
 			"max":       {"gemini-4-hydrogen-tiered-xhigh", 65535},
-			"ultracode": {"gemini-4-hydrogen-tiered-xhigh", -1},
-			"":          {"gemini-4-hydrogen-tiered-xhigh", -1},
+			"ultracode": {"gemini-4-hydrogen-xhigh", -1},
+			"":          {"gemini-4-hydrogen-xhigh", -1},
 		},
 		"claude-fable-5-2": {
 			"low":       {"gemini-3.8-flash-low", 2048},

@@ -15,7 +15,7 @@ func TestFamilyOverride_SonnetToNative(t *testing.T) {
 		t.Fatalf("sonnet override not applied, got %s", m)
 	}
 	opus := map[string]interface{}{"model": "claude-opus-4-5"}
-	if m, _ := ResolveTieringAndEffort(opus, "main", ""); m != "gemini-4-hydrogen-tiered-xhigh" {
+	if m, _ := ResolveTieringAndEffort(opus, "main", ""); m != "gemini-4-hydrogen-xhigh" {
 		t.Fatalf("opus must stay on Gemini 4 Hydrogen, got %s", m)
 	}
 }
@@ -31,8 +31,8 @@ func TestFamilyOverride_Claude55AndAutoAndDynamicCatalog(t *testing.T) {
 	if m, _ := ResolveTieringAndEffort(map[string]interface{}{"model": "claude-sonnet-5-5"}, "main", ""); m != "gemini-3.8-flash-medium" {
 		t.Fatalf("default claude-sonnet-5-5 must map to gemini-3.8-flash-medium, got %s", m)
 	}
-	if m, _ := ResolveTieringAndEffort(map[string]interface{}{"model": "claude-opus-5-5"}, "main", ""); m != "gemini-4-hydrogen-tiered-xhigh" {
-		t.Fatalf("default claude-opus-5-5 must map to gemini-4-hydrogen-tiered-xhigh, got %s", m)
+	if m, _ := ResolveTieringAndEffort(map[string]interface{}{"model": "claude-opus-5-5"}, "main", ""); m != "gemini-4-hydrogen-xhigh" {
+		t.Fatalf("default claude-opus-5-5 must map to gemini-4-hydrogen-xhigh, got %s", m)
 	}
 
 	// Explicit Claude 5.5 overrides work.
@@ -65,7 +65,7 @@ func TestFamilyOverride_Claude55AndAutoAndDynamicCatalog(t *testing.T) {
 	if m, _ := ResolveTieringAndEffort(map[string]interface{}{"model": "sonnet"}, "main", ""); m != "claude-sonnet-5-5" {
 		t.Fatalf("auto sonnet should resolve to claude-sonnet-5-5, got %s", m)
 	}
-	if m, _ := ResolveTieringAndEffort(map[string]interface{}{"model": "opus"}, "main", ""); m != "gemini-4-hydrogen-tiered-xhigh" {
+	if m, _ := ResolveTieringAndEffort(map[string]interface{}{"model": "opus"}, "main", ""); m != "gemini-4-hydrogen-xhigh" {
 		t.Fatalf("auto opus with no catalog model must fall back to Gemini, got %s", m)
 	}
 
@@ -115,8 +115,8 @@ func TestFamilyOverride_Claude55AndAutoAndDynamicCatalog(t *testing.T) {
 		"model":         "sonnet",
 		"thinking":      map[string]interface{}{"type": "adaptive"},
 		"output_config": map[string]interface{}{"effort": "xhigh"},
-	}, "main", ""); m != "gemini-4-hydrogen-tiered-xhigh" || b != -1 {
-		t.Fatalf("expected gemini-4-hydrogen-tiered-xhigh (-1) for xhigh effort, got (%s, %d)", m, b)
+	}, "main", ""); m != "gemini-4-hydrogen-xhigh" || b != -1 {
+		t.Fatalf("expected gemini-4-hydrogen-xhigh (-1) for xhigh effort, got (%s, %d)", m, b)
 	}
 
 	// Fable override routes claude-fable-* through the chosen family override.

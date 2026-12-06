@@ -115,7 +115,7 @@ func discoverAntigravityProjectID(ctx context.Context, accessToken string) (stri
 	// platform/pluginType fields were a guess from a different third-party
 	// relay's behavior, not from the real client.
 	loadBody := []byte(`{"metadata":{"ideType":"ANTIGRAVITY"}}`)
-	// Daily/sandbox hosts first, production last (see QuotaHosts).
+	// Daily host first, production last (see QuotaHosts).
 	var loadRespBytes []byte
 	var loadErr error
 	loadHost := ""

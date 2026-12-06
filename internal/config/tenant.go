@@ -85,7 +85,7 @@ func (cm *ConfigManager) CreateAPIKey(name string, stickyAccount string, strateg
 	tenant := TenantConfig{
 		Name:           name,
 		GoogleAuthType: authType,
-		GoogleBaseURL:  "https://daily-cloudcode-pa.sandbox.googleapis.com",
+		GoogleBaseURL:  "https://daily-cloudcode-pa.googleapis.com",
 		DefaultModel:   model,
 		ThinkingBudget: -1,
 		// Stripped by default: Grep/Glob's schema is rich enough (pattern,

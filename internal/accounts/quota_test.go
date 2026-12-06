@@ -24,8 +24,8 @@ func (m *mockBroadcaster) BroadcastAccounts(accounts []*Record) {
 	m.lastAccounts = accounts
 }
 
-func TestFetchQuota_ProbesSandboxFirst(t *testing.T) {
-	const email = "quota-sandbox@example.com"
+func TestFetchQuota_ProbesDailyFirst(t *testing.T) {
+	const email = "quota-daily@example.com"
 	acc := &Record{
 		Email:       email,
 		AccessToken: "test-token",
@@ -74,8 +74,8 @@ func TestFetchQuota_ProbesSandboxFirst(t *testing.T) {
 		t.Fatalf("FetchQuota failed: %v", err)
 	}
 
-	if probedHost != "daily-cloudcode-pa.sandbox.googleapis.com" {
-		t.Fatalf("FetchQuota must probe sandbox host first, got %q", probedHost)
+	if probedHost != "daily-cloudcode-pa.googleapis.com" {
+		t.Fatalf("FetchQuota must probe the daily host first, got %q", probedHost)
 	}
 
 	globalAccountManager.mu.RLock()
@@ -222,7 +222,7 @@ func TestFetchQuota_HealthyQuotaClearsCooldown(t *testing.T) {
 	}
 }
 
-func TestFetchQuota_FallbackOnSandboxFailure(t *testing.T) {
+func TestFetchQuota_FallbackOnDailyFailure(t *testing.T) {
 	const email = "quota-fallback@example.com"
 	acc := &Record{
 		Email:       email,
@@ -257,10 +257,10 @@ func TestFetchQuota_FallbackOnSandboxFailure(t *testing.T) {
 		mu.Unlock()
 
 		if count == 1 {
-			// First host (sandbox) fails with 503
+			// First host (daily) fails with 503
 			return &http.Response{
 				StatusCode: http.StatusServiceUnavailable,
-				Body:       io.NopCloser(strings.NewReader("sandbox 503")),
+				Body:       io.NopCloser(strings.NewReader("daily 503")),
 				Header:     make(http.Header),
 				Request:    r,
 			}, nil
@@ -285,10 +285,10 @@ func TestFetchQuota_FallbackOnSandboxFailure(t *testing.T) {
 	if len(hostsAttempted) < 2 {
 		t.Fatalf("FetchQuota must fall back to second host when first returns 503, attempts: %v", hostsAttempted)
 	}
-	if hostsAttempted[0] != "daily-cloudcode-pa.sandbox.googleapis.com" {
-		t.Errorf("expected first attempt on sandbox, got %v", hostsAttempted[0])
+	if hostsAttempted[0] != "daily-cloudcode-pa.googleapis.com" {
+		t.Errorf("expected first attempt on daily, got %v", hostsAttempted[0])
 	}
-	if hostsAttempted[1] != "daily-cloudcode-pa.googleapis.com" {
-		t.Errorf("expected second attempt on daily, got %v", hostsAttempted[1])
+	if hostsAttempted[1] != "cloudcode-pa.googleapis.com" {
+		t.Errorf("expected second attempt on production, got %v", hostsAttempted[1])
 	}
 }

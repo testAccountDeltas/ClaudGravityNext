@@ -7,7 +7,7 @@ import "testing"
 func TestResolveTieringAndEffort_OpusMapsToTieredModeAuto(t *testing.T) {
 	req := map[string]interface{}{"model": "claude-opus-4-5", "thinking": map[string]interface{}{"type": "enabled"}}
 	model, budget := ResolveTieringAndEffort(req, "main", "main")
-	if model != "gemini-4-hydrogen-tiered-xhigh" || budget != -1 {
+	if model != "gemini-4-hydrogen-xhigh" || budget != -1 {
 		t.Fatalf("expected opus with no explicit effort to map to Hydrogen tiered ModeAuto (-1), got model=%q budget=%d", model, budget)
 	}
 }
@@ -151,7 +151,7 @@ func TestResolveTieringAndEffort_AnthropicThinkingBudgetTokensZero(t *testing.T)
 func TestResolveTieringAndEffort_BareModelAlias(t *testing.T) {
 	req := map[string]interface{}{"model": "opus"}
 	model, _ := ResolveTieringAndEffort(req, "main", "main")
-	if model != "gemini-4-hydrogen-tiered-xhigh" {
+	if model != "gemini-4-hydrogen-xhigh" {
 		t.Fatalf("the bare alias 'opus' (no claude- prefix) must map the same as claude-opus-*, got %q", model)
 	}
 	fableReq := map[string]interface{}{"model": "fable"}
@@ -162,15 +162,23 @@ func TestResolveTieringAndEffort_BareModelAlias(t *testing.T) {
 }
 
 func TestResolveTieringAndEffort_OpusMaxEffort(t *testing.T) {
-	for effort, want := range map[string]int{"max": maxThinkingBudget, "xhigh": -1, "ultracode": -1} {
+	cases := map[string]struct {
+		wantModel  string
+		wantBudget int
+	}{
+		"max":       {"gemini-4-hydrogen-tiered-xhigh", maxThinkingBudget},
+		"xhigh":     {"gemini-4-hydrogen-xhigh", -1},
+		"ultracode": {"gemini-4-hydrogen-xhigh", -1},
+	}
+	for effort, want := range cases {
 		req := map[string]interface{}{
 			"model":         "claude-opus-4-5",
 			"thinking":      map[string]interface{}{"type": "enabled"},
 			"output_config": map[string]interface{}{"effort": effort},
 		}
 		model, budget := ResolveTieringAndEffort(req, "main", "main")
-		if model != "gemini-4-hydrogen-tiered-xhigh" || budget != want {
-			t.Fatalf("expected opus with %q effort to map to gemini-4-hydrogen-tiered-xhigh (%d), got model=%q budget=%d", effort, want, model, budget)
+		if model != want.wantModel || budget != want.wantBudget {
+			t.Fatalf("expected opus with %q effort to map to %s (%d), got model=%q budget=%d", effort, want.wantModel, want.wantBudget, model, budget)
 		}
 	}
 }

@@ -17,18 +17,17 @@ import (
 )
 
 // QuotaHosts is the ordered list of upstream CloudCode hosts probed for
-// retrieveUserQuotaSummary. Sandbox host first: model inference and user
-// traffic run against daily-cloudcode-pa.sandbox.googleapis.com (or
-// daily-cloudcode-pa.googleapis.com), and quota depletion for Antigravity
-// accounts is tracked exclusively in that environment. Production
-// cloudcode-pa.googleapis.com is kept as a final fallback.
+// retrieveUserQuotaSummary. Sandbox host removed: a live traffic capture of
+// the real client (captures_live_2026-12-06 in the agyCli reference) showed
+// 0 of 225 calls going to daily-cloudcode-pa.sandbox.googleapis.com — model
+// inference and quota tracking both run against the plain daily host.
+// Production cloudcode-pa.googleapis.com is kept as a final fallback.
 var QuotaHosts = []string{
-	"https://daily-cloudcode-pa.sandbox.googleapis.com",
 	"https://daily-cloudcode-pa.googleapis.com",
 	"https://cloudcode-pa.googleapis.com",
 }
 
-const CloudCodeQuotaEndpoint = "https://daily-cloudcode-pa.sandbox.googleapis.com/v1internal:retrieveUserQuotaSummary"
+const CloudCodeQuotaEndpoint = "https://daily-cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary"
 
 func (am *AccountManager) FetchQuota(email string) error {
 	am.mu.RLock()

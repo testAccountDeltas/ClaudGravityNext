@@ -27,8 +27,8 @@ func TestNormalizeModelID(t *testing.T) {
 func TestResolveTieringNormalisedAliases(t *testing.T) {
 	for _, id := range []string{"OPUS", "us.anthropic.claude-opus-4-5-20251101-v1:0", "claude-opus-4-1@20250805", "claude-opus-4-5[1m]", "claude-3-opus-latest"} {
 		m, _ := ResolveTieringAndEffort(map[string]interface{}{"model": id}, "", "")
-		if m != "gemini-4-hydrogen-tiered-xhigh" {
-			t.Errorf("%s -> %s, want gemini-4-hydrogen-tiered-xhigh", id, m)
+		if m != "gemini-4-hydrogen-xhigh" {
+			t.Errorf("%s -> %s, want gemini-4-hydrogen-xhigh", id, m)
 		}
 	}
 	for _, id := range []string{"claude-fable-5-2", "fable"} {

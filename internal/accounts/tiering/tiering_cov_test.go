@@ -29,7 +29,7 @@ func TestCov_ResolveTiering(t *testing.T) {
 		wantBudget                        int
 	}
 	cases := []tc{
-		{"opus no effort adaptive", "claude-opus-4-5", "", "", "", map[string]interface{}{"type": "adaptive"}, "gemini-4-hydrogen-tiered-xhigh", -1},
+		{"opus no effort adaptive", "claude-opus-4-5", "", "", "", map[string]interface{}{"type": "adaptive"}, "gemini-4-hydrogen-xhigh", -1},
 		{"opus low", "claude-opus-4-5", "low", "", "", covEnabled(nil), "gemini-4-hydrogen-low", 2048},
 		{"opus off", "claude-opus-4-5", "off", "", "", covEnabled(nil), "gemini-4-hydrogen-low", 0},
 		{"fable 5.2 default adaptive", "claude-fable-5-2", "", "", "", map[string]interface{}{"type": "adaptive"}, "gemini-3.8-flash-tiered", -1},

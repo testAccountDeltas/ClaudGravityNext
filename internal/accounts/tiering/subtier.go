@@ -6,6 +6,15 @@ type tierSpec struct {
 	prefix      string
 	tieredModel string
 	noneModel   string
+	// xhighModel is the real client's bare (non-"-tiered-") model name
+	// for the xhigh/ultracode effort tier, confirmed against a live
+	// traffic capture for the hydrogen family (captures_live_2026-12-06
+	// in the agyCli reference): real agy.exe sent "gemini-4-hydrogen-
+	// xhigh", not "gemini-4-hydrogen-tiered-xhigh", paired with a FIXED
+	// numeric thinkingLevel (payload.go) instead of ModeAuto. Empty means
+	// no confirmed data for this family — gemini-3.8-flash's xhigh
+	// behavior is still unconfirmed, so it keeps using tieredModel.
+	xhighModel string
 }
 
 var geminiSubTierSpecs = []tierSpec{
@@ -18,7 +27,17 @@ var geminiSubTierSpecs = []tierSpec{
 		prefix:      "gemini-4-hydrogen",
 		tieredModel: "gemini-4-hydrogen-tiered-xhigh",
 		noneModel:   "gemini-4-hydrogen-low",
+		xhighModel:  "gemini-4-hydrogen-xhigh",
 	},
+}
+
+// xhighTierModel returns spec's confirmed bare xhigh model name, or its
+// tieredModel when no confirmed name exists for this family.
+func (spec *tierSpec) xhighTierModel() string {
+	if spec.xhighModel != "" {
+		return spec.xhighModel
+	}
+	return spec.tieredModel
 }
 
 // resolveGeminiSubTier maps Claude effort/request-class hints onto a Gemini
@@ -64,14 +83,14 @@ func resolveGeminiSubTier(
 	case "high":
 		return res(spec.prefix+"-high", 16384)
 	case "xhigh", "ultracode":
-		return res(spec.tieredModel, -1)
+		return res(spec.xhighTierModel(), -1)
 	case "max":
 		return res(spec.tieredModel, maxThinkingBudget)
 	case "none", "off", "disabled":
 		return res(spec.noneModel, 0)
 	default:
 		if wasTieredClass {
-			return res(spec.tieredModel, -1)
+			return res(spec.xhighTierModel(), -1)
 		}
 		switch model {
 		case spec.prefix + "-low":

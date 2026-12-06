@@ -19,6 +19,17 @@ func isGemini4Model(modelName string) bool {
 	return strings.HasPrefix(strings.ToLower(modelName), "gemini-4")
 }
 
+// antigravityXhighThinkingLevel holds the FIXED numeric thinkingLevel a
+// confirmed model sends over Antigravity for its xhigh/ultracode tier,
+// instead of ModeAuto (thinkingBudget:-1). Confirmed against a live
+// traffic capture (captures_live_2026-12-06 in the agyCli reference) —
+// the value matches the model's own thinkingLevel field in Google's
+// fetchAvailableModels catalog response. Only populated for models we
+// have direct evidence for; everything else keeps using ModeAuto.
+var antigravityXhighThinkingLevel = map[string]int{
+	"gemini-4-hydrogen-xhigh": 100,
+}
+
 // thinkingLevelForGemini4 resolves a budget<0 (ModeAuto) request into
 // Google's thinkingLevel wire enum using the model name's own effort
 // suffix, since there's no numeric budget to classify by. UPPERCASE is
@@ -159,6 +170,7 @@ func applyGenerationConfig(out string, root gjson.Result, modelName string, budg
 		// different situation with no confirmation of its own, so it's
 		// excluded here rather than guessed.
 		sendLevelOverAntigravity := isAntigravity && includeThoughts && sendBudget > 0 && sendBudget <= 16384
+		fixedXhighLevel, hasFixedXhighLevel := antigravityXhighThinkingLevel[modelName]
 		switch {
 		case publicGemini4:
 			// Public Gemini Developer API uses thinkingLevel (low/medium/high/xhigh)
@@ -166,6 +178,14 @@ func applyGenerationConfig(out string, root gjson.Result, modelName string, budg
 			out, _ = sjson.Set(out, "generationConfig.thinkingConfig.thinkingLevel", thinkingLevelForGemini4(modelName, budget))
 		case sendLevelOverAntigravity:
 			out, _ = sjson.Set(out, "generationConfig.thinkingConfig.thinkingLevel", thinkingLevelFromBudget(sendBudget))
+		case isAntigravity && hasFixedXhighLevel:
+			// Confirmed against a live traffic capture
+			// (captures_live_2026-12-06 in the agyCli reference): the real
+			// client never uses ModeAuto (thinkingBudget:-1) for this
+			// model — it sends a FIXED numeric thinkingLevel (the model's
+			// own catalog ceiling) as a JSON number, not a string, and no
+			// thinkingBudget field at all.
+			out, _ = sjson.Set(out, "generationConfig.thinkingConfig.thinkingLevel", fixedXhighLevel)
 		case budget < 0:
 			if isAntigravity {
 				// -1 enables ModeAuto unbracketed — Antigravity/CloudCode
