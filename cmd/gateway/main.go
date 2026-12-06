@@ -52,6 +52,7 @@ import (
 
 	"claudgravity/internal/accounts"
 	"claudgravity/internal/accounts/tiering"
+	"claudgravity/internal/cascade"
 	"claudgravity/internal/clistubs"
 	"claudgravity/internal/config"
 	"claudgravity/internal/dashboard"
@@ -144,6 +145,14 @@ func main() {
 	// conversation on the account that holds its prompt cache).
 	affinityPath := filepath.Join(filepath.Dir(*authDir), "session_affinity.json")
 	accounts.GlobalSelector().StartAffinityPersistence(affinityPath, 10*time.Second)
+
+	// cascade_id/trajectory_id/step also survive a restart now, for the
+	// same reason: a real agy.exe process keeps one cascade identity for
+	// hours, and a gateway redeploy mid-conversation shouldn't look to
+	// Google like a brand-new client appearing (AUDIT_ACCOUNT_BANS_TOS_
+	// VIOLATION.md BAN-09).
+	cascadePath := filepath.Join(filepath.Dir(*authDir), "cascade_state.json")
+	cascade.StartPersistence(cascadePath, 10*time.Second)
 
 	// Kick off an initial background quota refresh for all accounts in the pool
 	// so the dashboard and the account selector immediately have real, fresh
@@ -244,6 +253,7 @@ func main() {
 			}
 		}
 		accounts.GlobalSelector().SaveAffinity(affinityPath)
+		cascade.Save(cascadePath)
 		requestlog.Close()
 		toolsig.ClosePersistence()
 	}()

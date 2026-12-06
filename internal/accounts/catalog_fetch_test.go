@@ -4,6 +4,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -156,6 +157,35 @@ func TestFetchAvailableModels_SkipsDisabledAndInternalSonar(t *testing.T) {
 	}
 	if !ModelCatalog().HasModelOrTierFamily("gemini-4-hydrogen") {
 		t.Fatal("HasModelOrTierFamily(gemini-4-hydrogen) should be true when gemini-4-hydrogen-tiered-xhigh is present")
+	}
+}
+
+// TestFetchAvailableModels_StaggersCallsAcrossAccounts proves
+// AUDIT_ACCOUNT_BANS_TOS_VIOLATION.md's BAN-02 fix: fetchAvailableModels
+// calls for different accounts are spaced out by catalogFetchMinGap, not
+// fired back to back with zero pause (the one unmitigated cron loop the
+// audit found — the per-account quota poll already had this via
+// RefreshAllQuotasStaggered).
+func TestFetchAvailableModels_StaggersCallsAcrossAccounts(t *testing.T) {
+	resetCatalog(t)
+	seedAccounts(t, catalogAccount("stagger-a@example.com"), catalogAccount("stagger-b@example.com"))
+	var mu sync.Mutex
+	var times []time.Time
+	withStubbedHTTPClient(t, roundTripperFunc(func(r *http.Request) (*http.Response, error) {
+		mu.Lock()
+		times = append(times, time.Now())
+		mu.Unlock()
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"models":{}}`)), Header: http.Header{}}, nil
+	}))
+
+	if _, err := globalAccountManager.FetchAvailableModels(true); err != nil {
+		t.Fatalf("FetchAvailableModels error = %v", err)
+	}
+	if len(times) != 2 {
+		t.Fatalf("expected 2 calls (one per account), got %d", len(times))
+	}
+	if gap := times[1].Sub(times[0]); gap < catalogFetchMinGap {
+		t.Fatalf("gap between accounts = %v, want at least catalogFetchMinGap (%v)", gap, catalogFetchMinGap)
 	}
 }
 

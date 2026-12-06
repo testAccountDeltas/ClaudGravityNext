@@ -16,9 +16,50 @@ import (
 	"net/http"
 	"sync"
 	"testing"
+	"time"
+)
+
+// telemetryProbeWait/telemetryProbePoll bound how long
+// fireBackgroundTelemetryCalls waits for a concurrently running
+// triggerProjectIDProbe before giving up and using whatever ProjectID the
+// account currently has. Capped well under the probe's own 45s budget:
+// these calls are low-priority fire-and-forget noise, not worth stalling
+// a fresh-login goroutine for the full onboardUser poll window.
+const (
+	telemetryProbeWait = 5 * time.Second
+	telemetryProbePoll = 100 * time.Millisecond
 )
 
 var telemetryFiredOnce sync.Map // email -> struct{}
+
+// projectIDForTelemetry waits briefly for a concurrently running
+// triggerProjectIDProbe to finish (AUDIT_ACCOUNT_BANS_TOS_VIOLATION.md
+// BAN-07), then returns the account's current ProjectID — the real one if
+// the probe resolved it in time, otherwise whatever fallback the account
+// still has. Extracted from fireBackgroundTelemetryCalls as its own
+// (network-free) function so the wait/read logic can be unit tested
+// without the testing.Testing() guard on the HTTP calls around it.
+func projectIDForTelemetry(email string) string {
+	// Sleep before each check, not after: triggerProjectIDProbe is
+	// itself started via `go am.triggerProjectIDProbe(...)` at one call
+	// site, so its own LoadOrStore into projectIDProbeInFlight may not
+	// have run yet the instant this function starts — checking before
+	// ever sleeping could see "not in flight" simply because the other
+	// goroutine hasn't been scheduled yet, not because the probe already
+	// finished.
+	for waited := time.Duration(0); waited < telemetryProbeWait; waited += telemetryProbePoll {
+		time.Sleep(telemetryProbePoll)
+		if _, inFlight := projectIDProbeInFlight.Load(email); !inFlight {
+			break
+		}
+	}
+	globalAccountManager.mu.RLock()
+	defer globalAccountManager.mu.RUnlock()
+	if acc, ok := globalAccountManager.accounts[email]; ok {
+		return acc.ProjectID
+	}
+	return fallbackProjectID
+}
 
 var backgroundTelemetryCalls = []string{
 	"fetchAdminControls",
@@ -69,7 +110,16 @@ func WriteTrajectoryAcls(accessToken, trajectoryID string) {
 // fireBackgroundTelemetryCalls sends the passive calls above once per
 // account per process lifetime. Best-effort: every error is dropped
 // silently, since no code path depends on these ever succeeding.
-func fireBackgroundTelemetryCalls(email, accessToken, projectID string) {
+//
+// It does NOT take a projectID: a fresh login's record is seeded with the
+// generic fallbackProjectID ("aicode-consumers") and only gets its real
+// project id once triggerProjectIDProbe's own goroutine resolves it —
+// firing these calls with a snapshot taken before that probe finishes
+// sent the placeholder project id to Google (AUDIT_ACCOUNT_BANS_TOS_
+// VIOLATION.md BAN-07). Waiting briefly for the probe and reading the
+// account's CURRENT ProjectID at send time picks up the real one once
+// it's known, the same way the probe's own callers already do.
+func fireBackgroundTelemetryCalls(email, accessToken string) {
 	if testing.Testing() {
 		// See the identical guard in WriteTrajectoryAcls above.
 		return
@@ -77,11 +127,13 @@ func fireBackgroundTelemetryCalls(email, accessToken, projectID string) {
 	if _, loaded := telemetryFiredOnce.LoadOrStore(email, struct{}{}); loaded {
 		return
 	}
-	body, err := json.Marshal(map[string]string{"project": projectID})
-	if err != nil {
-		return
-	}
 	go func() {
+		projectID := projectIDForTelemetry(email)
+
+		body, err := json.Marshal(map[string]string{"project": projectID})
+		if err != nil {
+			return
+		}
 		host := QuotaHosts[0]
 		client := httpClient()
 		for _, ep := range backgroundTelemetryCalls {

@@ -205,7 +205,6 @@ func (am *AccountManager) RefreshAccessToken(email string) (string, error) {
 	acc.AccessToken = newAccToken
 	acc.ExpiresAt = refreshNow().Add(time.Duration(expSeconds) * time.Second)
 	filePath := acc.FilePath
-	projectID := acc.ProjectID
 	if newRefreshToken != "" {
 		acc.RefreshToken = newRefreshToken
 	}
@@ -218,7 +217,7 @@ func (am *AccountManager) RefreshAccessToken(email string) (string, error) {
 	}
 
 	am.triggerProjectIDProbe(email, newAccToken)
-	fireBackgroundTelemetryCalls(email, newAccToken, projectID)
+	fireBackgroundTelemetryCalls(email, newAccToken)
 
 	return newAccToken, nil
 }
@@ -331,6 +330,7 @@ func ExchangeAuthCode(code string) (*Record, error) {
 		return nil, err
 	}
 	uReq.Header.Set("Authorization", "Bearer "+accToken)
+	uReq.Header.Set("User-Agent", AntigravityUserAgent)
 	uResp, err := httpClient().Do(uReq)
 	if err != nil {
 		return nil, err
@@ -375,9 +375,14 @@ func ExchangeAuthCode(code string) (*Record, error) {
 	globalAccountManager.mu.Unlock()
 
 	_ = globalAccountManager.FetchQuota(email)
-	// Probe for the real GCP project_id immediately rather than waiting 1 hour for first refresh
-	go globalAccountManager.triggerProjectIDProbe(email, accToken)
-	fireBackgroundTelemetryCalls(email, accToken, record.ProjectID)
+	// Probe for the real GCP project_id immediately rather than waiting 1
+	// hour for first refresh. Not wrapped in `go` here: triggerProjectIDProbe
+	// already does its own real work in an internal goroutine — this outer
+	// call is just a cheap mutex read + the projectIDProbeInFlight gate, and
+	// calling it directly (not via another `go`) guarantees that gate is set
+	// before fireBackgroundTelemetryCalls below checks it.
+	globalAccountManager.triggerProjectIDProbe(email, accToken)
+	fireBackgroundTelemetryCalls(email, accToken)
 	globalAccountManager.TriggerAsyncCatalogRefresh(0)
 
 	return record, nil

@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 	"testing"
@@ -253,6 +254,36 @@ func TestStickyMap_BoundedCapacity(t *testing.T) {
 		if _, ok := sel.stickyMap[key]; !ok {
 			t.Fatalf("expected new key %s to exist", key)
 		}
+	}
+}
+
+// TestExchangeAuthCode_UserinfoCallCarriesAntigravityUserAgent proves
+// AUDIT_ACCOUNT_BANS_TOS_VIOLATION.md's BAN-10 fix: the userinfo call that
+// ExchangeAuthCode makes to resolve the new account's email carries the
+// same AntigravityUserAgent every other CloudCode/OAuth call does,
+// instead of leaving it unset (Go's default "Go-http-client/2.0").
+func TestExchangeAuthCode_UserinfoCallCarriesAntigravityUserAgent(t *testing.T) {
+	t.Cleanup(ResetForTest)
+	tmp := t.TempDir()
+	if err := InitAccountManager(tmp, config.ServerConfig{}); err != nil {
+		t.Fatalf("InitAccountManager: %v", err)
+	}
+	var userinfoUA string
+	restore := SetHTTPClientForTest(&http.Client{Transport: roundTripperFunc(func(r *http.Request) (*http.Response, error) {
+		if strings.Contains(r.URL.String(), "userinfo") {
+			userinfoUA = r.Header.Get("User-Agent")
+			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"email":"new-acc@example.com"}`)), Header: http.Header{}}, nil
+		}
+		// token exchange
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"access_token":"a","refresh_token":"r","expires_in":3600}`)), Header: http.Header{}}, nil
+	})})
+	t.Cleanup(restore)
+
+	if _, err := ExchangeAuthCode("fake-code"); err != nil {
+		t.Fatalf("ExchangeAuthCode error = %v", err)
+	}
+	if userinfoUA != AntigravityUserAgent {
+		t.Fatalf("userinfo User-Agent = %q, want %q", userinfoUA, AntigravityUserAgent)
 	}
 }
 

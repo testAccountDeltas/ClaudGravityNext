@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math/rand"
 	"net/http"
 	"sort"
 	"strings"
@@ -12,6 +13,20 @@ import (
 	"time"
 
 	"github.com/tidwall/gjson"
+)
+
+// catalogFetchMinGap/MaxGap space out fetchAvailableModels calls across
+// accounts the same way RefreshAllQuotasStaggered already does for quota
+// polls. Without this, a catalog refresh (on startup, then every 10
+// minutes, 24/7 — cmd/gateway/catalogretry.go) hit every account back to
+// back with zero pause between them, each one its own
+// Authorization/project pair from the same IP — a clean multi-account
+// timing signature that cost nothing to remove (AUDIT_ACCOUNT_BANS_TOS_
+// VIOLATION.md BAN-02; the per-account quota poll was already staggered,
+// this loop was the one gap left).
+const (
+	catalogFetchMinGap = 500 * time.Millisecond
+	catalogFetchMaxGap = 2 * time.Second
 )
 
 var catalogRefreshInFlight atomic.Bool
@@ -82,7 +97,10 @@ func (am *AccountManager) FetchAvailableModels(forceRefresh bool) ([]AvailableMo
 	successCount := 0
 	var lastFetchErr error
 
-	for _, acc := range usable {
+	for i, acc := range usable {
+		if i > 0 {
+			time.Sleep(catalogFetchMinGap + time.Duration(rand.Int63n(int64(catalogFetchMaxGap-catalogFetchMinGap)+1)))
+		}
 		// The real agy.exe client always sends {"project":"<pid>"} on this
 		// call (confirmed against a live traffic capture, docs/22 in the
 		// agyCli reference) — an empty "{}" body was an unnecessary
