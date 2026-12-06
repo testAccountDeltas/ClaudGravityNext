@@ -36,8 +36,14 @@ type ModelAccountStatus struct {
 }
 
 type AvailableModelInfo struct {
-	ID                string               `json:"id"`
-	DisplayName       string               `json:"display_name"`
+	ID          string `json:"id"`
+	DisplayName string `json:"display_name"`
+	// UpstreamModelEnum is fetchAvailableModels' own "model" field (e.g.
+	// "MODEL_PLACEHOLDER_M526") — confirmed against a live traffic capture
+	// (AUDIT_MITM_FLOWS_2026-12-06.md finding #4) to be exactly what the
+	// real client copies into request.labels.model_enum, instead of the
+	// plain model id this gateway previously sent there.
+	UpstreamModelEnum string               `json:"upstream_model_enum,omitempty"`
 	ModelProvider     string               `json:"model_provider"`
 	MaxTokens         int64                `json:"max_tokens"`
 	MaxOutput         int64                `json:"max_output_tokens"`

@@ -234,7 +234,7 @@ func (o *Orchestrator) execute(ctx context.Context, p *reqctx.Params, st *reqctx
 		// Advanced once per outer attempt, not per inner host-fallback
 		// retry: a host swap isn't a new agentic step in the real
 		// client's own bookkeeping either.
-		cascadeState, subagentType := resolveCascadeContext(p, antigravitySessionKey, accountEmail, attemptState.BearerToken)
+		cascadeState, subagentType := resolveCascadeContext(p, antigravitySessionKey, accountEmail, attemptState.BearerToken, attemptState.ResolvedModelName)
 		bumpsThisAttempt := 0
 		hostIdx := 0
 		locationGatePasses := 0
@@ -260,7 +260,7 @@ func (o *Orchestrator) execute(ctx context.Context, p *reqctx.Params, st *reqctx
 				// in real agy.exe (one instance = one account = one session).
 				acctSessionKey := antigravitySessionKey + ":" + attemptState.ActiveAccount.Email
 				finalPayload = warmup.WrapAntigravityPayload(attemptState.ResolvedModelName, st.GeminiBody, projectID, bump, acctSessionKey,
-					warmup.WrapOptions{Cascade: cascadeState, SubagentType: subagentType})
+					warmup.WrapOptions{Cascade: cascadeState, SubagentType: subagentType, ModelEnum: catalogModelEnum(attemptState.ResolvedModelName), IsCheckpoint: p.IsCheckpoint})
 			} else {
 				finalPayload = stripThoughtFieldsForPublicAPIModel(st.GeminiBody, attemptState.ResolvedModelName)
 			}

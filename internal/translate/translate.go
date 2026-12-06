@@ -66,6 +66,13 @@ type Result struct {
 	ReverseToolNameMap   map[string]string
 	PrefillText          string
 	EstimatedInputTokens int
+	// IsCheckpoint is true when this request is a title/summary
+	// auxiliary call confirmed by HasAuxiliaryMarker (the same signal
+	// tiering.go's forced-LOW-thinking fix uses) — the caller
+	// (orchestrate/pipeline.go) uses it to pick warmup.WrapWebSearchPayload-
+	// style minimal envelope fields instead of the normal "agent" one.
+	// See AUDIT_MITM_FLOWS_2026-12-06.md finding #5.
+	IsCheckpoint bool
 }
 
 // fallbackMaxTokens covers the known Gemini model family ceilings for the
@@ -195,8 +202,10 @@ func ConvertClaudeRequestToGemini(claudeJSON []byte, tenant config.TenantConfig,
 
 	// 1. Dynamic Tiering & Model Effort Resolution.
 	tieringInput := tieringInputMap(req)
+	isCheckpoint := false
 	if reqClass == "auxiliary" {
-		tiering.SetAuxiliaryTitleMarker(tieringInput, tiering.HasAuxiliaryMarker(editrepair.ExtractSystemPromptText(claudeJSON)))
+		isCheckpoint = tiering.HasAuxiliaryMarker(editrepair.ExtractSystemPromptText(claudeJSON))
+		tiering.SetAuxiliaryTitleMarker(tieringInput, isCheckpoint)
 	}
 	modelName, budget := tiering.ResolveTieringAndEffort(tieringInput, reqClass, agentKey)
 	if modelName == "" {
@@ -369,5 +378,6 @@ func ConvertClaudeRequestToGemini(claudeJSON []byte, tenant config.TenantConfig,
 		ReverseToolNameMap:   reverseToolNameMap,
 		PrefillText:          prefillText,
 		EstimatedInputTokens: estInputTokens,
+		IsCheckpoint:         isCheckpoint,
 	}, nil
 }

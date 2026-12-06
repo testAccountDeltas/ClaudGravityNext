@@ -254,7 +254,8 @@ func handleMessages(cfgMgr *config.ConfigManager, w http.ResponseWriter, r *http
 		HasSafeguards:        hasSafeguards,
 		SuppressToolCalls:    gjson.GetBytes(result.GeminiBody, "toolConfig.functionCallingConfig.mode").String() == "NONE",
 		ThinkingBudget:       result.ThinkingBudget,
-		Effort:               extractRequestEffort(bodyBytes),
+		Effort:               displayEffort(reqClass, result.ThinkingBudget, extractRequestEffort(bodyBytes)),
+		IsCheckpoint:         result.IsCheckpoint,
 		PrefillText:          result.PrefillText,
 		ArtifactViewerURL:    resolveArtifactViewerURL(serverCfg, r),
 		SyntheticReasonTools: result.SyntheticReasonTools,
@@ -359,6 +360,26 @@ func redactedKey(k string) string {
 		return "<redacted>"
 	}
 	return k[:4] + "...(" + strconv.Itoa(len(k)) + ")"
+}
+
+// displayEffort normalizes the logged/dashboard-displayed effort for an
+// "auxiliary" request (AUDIT_MITM_FLOWS_2026-12-06.md finding #2):
+// Claude Code inherits the session's global effort setting into
+// output_config.effort even on background title/summary calls, but
+// tiering always overrides the effective tier for those to the cheap
+// budget regardless of what the client asked for — showing the
+// client's raw hint next to the actually-resolved budget (e.g.
+// "off · medium") reads as a bug even though tiering did the right
+// thing. Reflects the real resolved budget instead; every other
+// reqClass still shows the client's own requested effort verbatim.
+func displayEffort(reqClass string, thinkingBudget int, clientEffort string) string {
+	if reqClass != "auxiliary" {
+		return clientEffort
+	}
+	if thinkingBudget > 0 {
+		return "low"
+	}
+	return ""
 }
 
 func extractRequestEffort(bodyBytes []byte) string {

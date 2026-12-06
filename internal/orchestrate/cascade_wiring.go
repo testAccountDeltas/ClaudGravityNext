@@ -6,6 +6,8 @@
 package orchestrate
 
 import (
+	"strings"
+
 	"claudgravity/internal/accounts"
 	"claudgravity/internal/cascade"
 	"claudgravity/internal/reqctx"
@@ -45,7 +47,7 @@ func sessionBucketKey(p *reqctx.Params) string {
 // is always one account; failing over between our gateway's accounts
 // must look, to Google, like switching to a different client instance,
 // not the same one continuing.
-func resolveCascadeContext(p *reqctx.Params, bucketKey, accountEmail, accessToken string) (cascade.Info, string) {
+func resolveCascadeContext(p *reqctx.Params, bucketKey, accountEmail, accessToken, resolvedModelName string) (cascade.Info, string) {
 	// parentBucketKey decides whose cascade this call is rooted under.
 	// A REAL subagent (InstanceID != "") is rooted under the main
 	// thread's own key — confirmed against a live capture, which showed
@@ -64,7 +66,9 @@ func resolveCascadeContext(p *reqctx.Params, bucketKey, accountEmail, accessToke
 	if p.InstanceID != "" {
 		parentBucketKey = p.SessionID
 	}
-	casc := cascade.Advance(bucketKey+":"+accountEmail, parentBucketKey+":"+accountEmail, isFreshUserTurn(p.RawClaudeBody))
+	modelUsesClaude := strings.Contains(resolvedModelName, "claude")
+	modelIsNonGemini := !strings.Contains(resolvedModelName, "gemini")
+	casc := cascade.Advance(bucketKey+":"+accountEmail, parentBucketKey+":"+accountEmail, isFreshUserTurn(p.RawClaudeBody), modelUsesClaude, modelIsNonGemini)
 
 	subagentType := ""
 	if casc.CascadeID != casc.RootCascadeID {
@@ -123,4 +127,15 @@ func isFreshUserTurn(rawClaudeBody []byte) bool {
 		}
 	}
 	return !sawBlock
+}
+
+// catalogModelEnum looks up modelName's real MODEL_PLACEHOLDER_* string
+// from the live model catalog (AUDIT_MITM_FLOWS_2026-12-06.md finding
+// #4) — empty when the catalog has no entry for it yet, letting
+// warmup.WrapAntigravityPayload fall back to the plain model name.
+func catalogModelEnum(modelName string) string {
+	if info, ok := accounts.ModelCatalog().GetModel(modelName); ok {
+		return info.UpstreamModelEnum
+	}
+	return ""
 }

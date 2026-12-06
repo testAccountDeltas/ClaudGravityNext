@@ -33,6 +33,20 @@ type WrapOptions struct {
 	// e.g. "research"): set only when this call is NOT the root
 	// conversation (Cascade.CascadeID != Cascade.RootCascadeID).
 	SubagentType string
+	// ModelEnum is the catalog's own MODEL_PLACEHOLDER_* string for this
+	// model (accounts.AvailableModelInfo.UpstreamModelEnum), confirmed
+	// against a live traffic capture (AUDIT_MITM_FLOWS_2026-12-06.md
+	// finding #4) to be what the real client sends as labels.model_enum.
+	// Empty falls back to the plain model name (no catalog entry yet, or
+	// a model the catalog never reported an enum for).
+	ModelEnum string
+	// IsCheckpoint switches WrapAntigravityPayload to the real client's
+	// minimal "checkpoint" envelope for title/summary auxiliary calls —
+	// confirmed against a live traffic capture (AUDIT_MITM_FLOWS_2026-
+	// 12-06.md finding #5): requestType:"checkpoint", a bare
+	// "checkpoint/<uuid>" requestId (no cascade/trajectory/step), and no
+	// request.labels at all, while request.sessionId is still sent.
+	IsCheckpoint bool
 }
 
 // AntigravityHosts is the host list used by the one-off warmup probe
@@ -114,37 +128,60 @@ func WrapAntigravityPayload(modelName string, payload []byte, projectID string, 
 	// — cascade_id and trajectory_id are the SAME values the labels block
 	// below carries, and <step> is casc.Step+1 (the capture showed
 	// last_step_index N paired with requestId step N+1 every time).
+	// A checkpoint (title/summary) call uses a wholly different, bare
+	// "checkpoint/<uuid>" id instead — confirmed by the same capture
+	// (AUDIT_MITM_FLOWS_2026-12-06.md finding #5).
+	requestType := "agent"
 	requestID := "agent/" + casc.CascadeID + "/" +
 		strconv.FormatInt(time.Now().UnixMilli(), 10) + "/" +
 		casc.TrajectoryID + "/" + strconv.Itoa(casc.Step+1)
+	if opts.IsCheckpoint {
+		requestType = "checkpoint"
+		requestID = "checkpoint/" + uuid.NewString()
+	}
 
 	template := `{"project":"","model":"","userAgent":"antigravity","requestId":"","requestType":"agent","request":{}}`
 	template, _ = sjson.Set(template, "project", pid)
 	template, _ = sjson.Set(template, "model", modelName)
 	template, _ = sjson.Set(template, "requestId", requestID)
+	template, _ = sjson.Set(template, "requestType", requestType)
 	template, _ = sjson.SetRaw(template, "request", requestRaw)
 
 	// labels: metadata-only block attached to every real generateContent
-	// call (docs/22 in the agyCli reference). used_claude/used_claude_
-	// conservative/used_non_gemini_model are driven by the ACTUAL resolved
-	// model for this call, not by the client's origin: a capture with
-	// Gemini models showed all three "false" throughout; a second capture
-	// using claude-opus-5-5-medium showed all three "true" throughout, with
-	// used_claude_conservative always matching used_claude exactly in both
-	// captures. model_enum has no confirmed general mapping (only two
-	// points are known: a Gemini model and claude-opus-5-5-medium each got
-	// their own placeholder enum) so the plain model name is kept as a
-	// best-effort stand-in. last_execution_id's trigger (a fresh human
-	// request vs. a tool-call-loop continuation) was later confirmed
-	// against a larger capture — see cascade.Info.ExecutionID.
-	usedClaude := strings.Contains(modelName, "claude")
-	usedNonGemini := !strings.Contains(modelName, "gemini")
+	// call EXCEPT a checkpoint (title/summary) call, which the real
+	// client sends with no request.labels at all (AUDIT_MITM_FLOWS_2026-
+	// 12-06.md finding #5). used_claude/used_claude_conservative/
+	// used_non_gemini_model are STICKY per cascade (finding #8), computed
+	// by cascade.Advance (see cascade.Info.UsedClaude/UsedNonGemini): a
+	// capture with Gemini models showed all three "false" throughout; a
+	// second capture using claude-opus-5-5-medium showed all three "true"
+	// throughout — including LATER gemini-4-hydrogen calls in the same
+	// cascade, which never reverted to "false". last_execution_id's
+	// trigger (a fresh human request vs. a tool-call-loop continuation)
+	// was later confirmed against a larger capture — see
+	// cascade.Info.ExecutionID.
+	if opts.IsCheckpoint {
+		template, _ = sjson.Set(template, "request.sessionId", sessionID)
+		if gjson.Get(template, "request.systemInstruction").Exists() {
+			template, _ = sjson.Set(template, "request.systemInstruction.role", "user")
+		}
+		// The real client's checkpoint call carries only thinkingConfig —
+		// no maxOutputTokens at all (same finding as above).
+		template, _ = sjson.Delete(template, "request.generationConfig.maxOutputTokens")
+		return []byte(template)
+	}
+	usedClaude := casc.UsedClaude || strings.Contains(modelName, "claude")
+	usedNonGemini := casc.UsedNonGemini || !strings.Contains(modelName, "gemini")
 	template, _ = sjson.Set(template, "request.labels.cascade_id", casc.CascadeID)
 	template, _ = sjson.Set(template, "request.labels.root_cascade_id", casc.RootCascadeID)
 	template, _ = sjson.Set(template, "request.labels.trajectory_id", casc.TrajectoryID)
 	template, _ = sjson.Set(template, "request.labels.last_step_index", strconv.Itoa(casc.Step))
 	template, _ = sjson.Set(template, "request.labels.request_id", casc.TrajectoryID+"-"+strconv.Itoa(casc.Step))
-	template, _ = sjson.Set(template, "request.labels.model_enum", modelName)
+	modelEnum := modelName
+	if opts.ModelEnum != "" {
+		modelEnum = opts.ModelEnum
+	}
+	template, _ = sjson.Set(template, "request.labels.model_enum", modelEnum)
 	template, _ = sjson.Set(template, "request.labels.trajectory_source", "CORTEX_TRAJECTORY_SOURCE_CLI")
 	template, _ = sjson.Set(template, "request.labels.used_claude", strconv.FormatBool(usedClaude))
 	template, _ = sjson.Set(template, "request.labels.used_claude_conservative", strconv.FormatBool(usedClaude))
@@ -176,6 +213,39 @@ func WrapAntigravityPayload(modelName string, payload []byte, projectID string, 
 	}
 
 	template, _ = sjson.Set(template, "request.sessionId", sessionID)
+
+	return []byte(template)
+}
+
+// WrapWebSearchPayload wraps a Gemini request for the real client's
+// web_search envelope — confirmed against a live traffic capture
+// (AUDIT_MITM_FLOWS_2026-12-06.md finding #3) to be a deliberately
+// minimal variant of WrapAntigravityPayload's "agent" envelope: no
+// requestId, no request.sessionId, no request.labels at all. systemText
+// is the real client's own fixed web_search system prompt, set as
+// systemInstruction.role:"user" like every other Antigravity call.
+func WrapWebSearchPayload(modelName string, payload []byte, projectID string, systemText string) []byte {
+	var requestRaw string
+	if reqNode := gjson.GetBytes(payload, "request"); reqNode.IsObject() {
+		requestRaw = reqNode.Raw
+	} else {
+		requestRaw = string(payload)
+	}
+
+	pid := projectID
+	if pid == "" {
+		pid = "aicode-consumers"
+	}
+
+	template := `{"project":"","model":"","userAgent":"antigravity","requestType":"web_search","request":{}}`
+	template, _ = sjson.Set(template, "project", pid)
+	template, _ = sjson.Set(template, "model", modelName)
+	template, _ = sjson.SetRaw(template, "request", requestRaw)
+
+	if systemText != "" {
+		template, _ = sjson.Set(template, "request.systemInstruction.role", "user")
+		template, _ = sjson.Set(template, "request.systemInstruction.parts.0.text", systemText)
+	}
 
 	return []byte(template)
 }

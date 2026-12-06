@@ -45,6 +45,12 @@ type Params struct {
 	HasSafeguards bool
 	HasPriorTurns bool
 	PreferRussian bool
+	// IsCheckpoint mirrors translate.Result.IsCheckpoint — a title/summary
+	// auxiliary call confirmed by HasAuxiliaryMarker. The orchestrator
+	// uses it to pick the real client's minimal "checkpoint" envelope
+	// instead of the normal "agent" one (AUDIT_MITM_FLOWS_2026-12-06.md
+	// finding #5).
+	IsCheckpoint bool
 	// DisableParallelToolUse mirrors v1's wantsSingleToolUse(claudeBody) —
 	// computed once here instead of re-parsing the raw request body at
 	// every site that needs the answer (server.go called it from both

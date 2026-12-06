@@ -28,11 +28,13 @@ import (
 const maxEntries = 1000
 
 type state struct {
-	key          string
-	cascadeID    string
-	trajectoryID string
-	step         int
-	executionID  string
+	key           string
+	cascadeID     string
+	trajectoryID  string
+	step          int
+	executionID   string
+	usedClaude    bool
+	usedNonGemini bool
 }
 
 // Info is one call's resolved cascade identity.
@@ -51,6 +53,16 @@ type Info struct {
 	// genuine user-authored request, not a tool result or an
 	// injected <SYSTEM_MESSAGE> continuation.
 	ExecutionID string
+	// UsedClaude and UsedNonGemini are sticky for this cascade: once a
+	// call in it used a claude-*/non-gemini model, every LATER call in
+	// the same cascade keeps reporting true even after switching back to
+	// a gemini-* model. Confirmed against a live traffic capture
+	// (AUDIT_MITM_FLOWS_2026-12-06.md finding #8): gemini-4-hydrogen
+	// calls after one claude-opus-5-5-medium call in the same cascade_id
+	// kept labels.used_claude/used_claude_conservative/
+	// used_non_gemini_model all "true", not reverting to "false".
+	UsedClaude    bool
+	UsedNonGemini bool
 }
 
 var (
@@ -88,7 +100,10 @@ func ensureLocked(key string) *state {
 // to resolve RootCascadeID for a subagent call; pass "" if there is no
 // separate root. freshUserTurn mints a new ExecutionID (see Info) when
 // true; otherwise the previous one (if any) carries over unchanged.
-func Advance(key, parentKey string, freshUserTurn bool) Info {
+// modelUsesClaude/modelIsNonGemini report THIS call's own resolved
+// model, OR'd into the cascade's sticky UsedClaude/UsedNonGemini (see
+// Info) rather than replacing it.
+func Advance(key, parentKey string, freshUserTurn bool, modelUsesClaude, modelIsNonGemini bool) Info {
 	mu.Lock()
 	defer mu.Unlock()
 
@@ -99,6 +114,8 @@ func Advance(key, parentKey string, freshUserTurn bool) Info {
 	if freshUserTurn || s.executionID == "" {
 		s.executionID = uuid.NewString()
 	}
+	s.usedClaude = s.usedClaude || modelUsesClaude
+	s.usedNonGemini = s.usedNonGemini || modelIsNonGemini
 
 	root := s.cascadeID
 	if parentKey != "" && parentKey != key {
@@ -112,5 +129,7 @@ func Advance(key, parentKey string, freshUserTurn bool) Info {
 		Step:            s.step - 1,
 		IsNewTrajectory: isNew,
 		ExecutionID:     s.executionID,
+		UsedClaude:      s.usedClaude,
+		UsedNonGemini:   s.usedNonGemini,
 	}
 }

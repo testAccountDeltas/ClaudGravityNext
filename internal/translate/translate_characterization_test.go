@@ -673,8 +673,12 @@ func TestConvertClaudeRequestToGemini_ToolChoiceAnySuppressesThinking(t *testing
 	}
 }
 
-func TestConvertClaudeRequestToGemini_ToolChoiceAutoSetsModeAUTO(t *testing.T) {
-	// GAP-TL-08: tool_choice:"auto" sets toolConfig.functionCallingConfig.mode to "AUTO"
+// TestConvertClaudeRequestToGemini_ToolChoiceAutoOmitsToolConfig proves
+// AUDIT_MITM_FLOWS_2026-12-06.md finding #7: tool_choice:"auto" must NOT
+// set toolConfig at all — a live traffic capture showed zero occurrences
+// of toolConfig across every real "agent" call with tools, since AUTO is
+// Gemini's own default whenever functionDeclarations are present.
+func TestConvertClaudeRequestToGemini_ToolChoiceAutoOmitsToolConfig(t *testing.T) {
 	req := mustJSON(t, `{
 		"model":"claude-opus-4-5",
 		"tools":[{"name":"Bash","description":"run a command","input_schema":{"type":"object","properties":{"command":{"type":"string"}}}}],
@@ -685,8 +689,8 @@ func TestConvertClaudeRequestToGemini_ToolChoiceAutoSetsModeAUTO(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if mode := gjson.GetBytes(res.GeminiBody, "toolConfig.functionCallingConfig.mode").String(); mode != "AUTO" {
-		t.Fatalf("expected mode AUTO, got %q", mode)
+	if gjson.GetBytes(res.GeminiBody, "toolConfig").Exists() {
+		t.Fatalf("expected toolConfig to be omitted entirely for tool_choice:auto, got %s", gjson.GetBytes(res.GeminiBody, "toolConfig").Raw)
 	}
 }
 
@@ -981,7 +985,25 @@ func TestApplyGenerationConfig_ExtendedThinking_AdjustsAtCeiling(t *testing.T) {
 	if gjson.Get(out, "generationConfig.maxOutputTokens").Int() != 64000 {
 		t.Fatalf("expected maxOutputTokens to be 64000, got %d", gjson.Get(out, "generationConfig.maxOutputTokens").Int())
 	}
-	// Thinking active forces temperature to 1.0
+	// AUDIT_MITM_FLOWS_2026-12-06.md finding #6: the real client never
+	// sends temperature/topP/topK at all on the Antigravity path, so this
+	// gateway omits them entirely there too — the force-to-1.0-when-
+	// thinking-active behavior only still applies on the public (non-
+	// Antigravity) Gemini Developer API path, covered separately below.
+	if gjson.Get(out, "generationConfig.temperature").Exists() {
+		t.Fatalf("expected temperature omitted entirely on the Antigravity path, got %v", gjson.Get(out, "generationConfig.temperature"))
+	}
+}
+
+// TestApplyGenerationConfig_PublicAPI_TemperatureForcedTo1WhenThinkingActive
+// proves the force-to-1.0 behavior TestApplyGenerationConfig_
+// ExtendedThinking_AdjustsAtCeiling used to cover still applies on the
+// public (non-Antigravity) Gemini Developer API path, which the real
+// agy.exe traffic capture says nothing about (it only ever talks
+// Antigravity) and where Anthropic's own spec still requires it.
+func TestApplyGenerationConfig_PublicAPI_TemperatureForcedTo1WhenThinkingActive(t *testing.T) {
+	req := gjson.Parse(`{"temperature": 0.2, "max_tokens": 4096}`)
+	out, _ := applyGenerationConfig("{}", req, "gemini-3.8-flash-tiered", 8192, false)
 	if gjson.Get(out, "generationConfig.temperature").Float() != 1.0 {
 		t.Fatalf("expected temperature forced to 1.0 when thinking active, got %f", gjson.Get(out, "generationConfig.temperature").Float())
 	}

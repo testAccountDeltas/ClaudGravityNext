@@ -222,8 +222,12 @@ func applyGenerationConfig(out string, root gjson.Result, modelName string, budg
 	thinkingActive := !forcedAny && (!hasMeta || modelMeta.Thinking) && budget != 0
 
 	// Carry over sampling hyperparameters except on the public Gemini 4 API
-	// path where temperature/topP/topK overrides can trigger 400s.
-	if !publicGemini4 {
+	// path (temperature/topP/topK overrides can trigger 400s there) or the
+	// Antigravity path — AUDIT_MITM_FLOWS_2026-12-06.md finding #6: zero
+	// occurrences of any of these three fields across every real "agent"
+	// call in a live traffic capture; the real client never sends them at
+	// all, leaving sampling at Google's own defaults.
+	if !publicGemini4 && !isAntigravity {
 		if temp := root.Get("temperature"); temp.Exists() {
 			t := temp.Float()
 			if thinkingActive && t != 1.0 {

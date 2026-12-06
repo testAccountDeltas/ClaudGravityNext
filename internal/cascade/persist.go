@@ -20,11 +20,13 @@ import (
 )
 
 type fileEntry struct {
-	Key          string `json:"key"`
-	CascadeID    string `json:"cascade_id"`
-	TrajectoryID string `json:"trajectory_id"`
-	Step         int    `json:"step"`
-	ExecutionID  string `json:"execution_id,omitempty"`
+	Key           string `json:"key"`
+	CascadeID     string `json:"cascade_id"`
+	TrajectoryID  string `json:"trajectory_id"`
+	Step          int    `json:"step"`
+	ExecutionID   string `json:"execution_id,omitempty"`
+	UsedClaude    bool   `json:"used_claude,omitempty"`
+	UsedNonGemini bool   `json:"used_non_gemini,omitempty"`
 }
 
 type file struct {
@@ -38,7 +40,7 @@ func snapshotLocked() file {
 	var f file
 	for el := lru.Back(); el != nil; el = el.Prev() {
 		s := el.Value.(*state)
-		f.Entries = append(f.Entries, fileEntry{Key: s.key, CascadeID: s.cascadeID, TrajectoryID: s.trajectoryID, Step: s.step, ExecutionID: s.executionID})
+		f.Entries = append(f.Entries, fileEntry{Key: s.key, CascadeID: s.cascadeID, TrajectoryID: s.trajectoryID, Step: s.step, ExecutionID: s.executionID, UsedClaude: s.usedClaude, UsedNonGemini: s.usedNonGemini})
 	}
 	return f
 }
@@ -81,7 +83,7 @@ func Load(path string) int {
 		if _, exists := idx[e.Key]; exists {
 			continue
 		}
-		s := &state{key: e.Key, cascadeID: e.CascadeID, trajectoryID: e.TrajectoryID, step: e.Step, executionID: e.ExecutionID}
+		s := &state{key: e.Key, cascadeID: e.CascadeID, trajectoryID: e.TrajectoryID, step: e.Step, executionID: e.ExecutionID, usedClaude: e.UsedClaude, usedNonGemini: e.UsedNonGemini}
 		idx[e.Key] = lru.PushFront(s)
 		if lru.Len() > maxEntries {
 			if oldest := lru.Back(); oldest != nil {

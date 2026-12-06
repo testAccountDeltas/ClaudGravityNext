@@ -209,6 +209,7 @@ func mergeCatalogEntry(email, modelKey string, val gjson.Result, enabledMap, das
 	info := AvailableModelInfo{
 		ID:                modelKey,
 		DisplayName:       disp,
+		UpstreamModelEnum: val.Get("model").String(),
 		ModelProvider:     val.Get("modelProvider").String(),
 		MaxTokens:         val.Get("maxTokens").Int(),
 		MaxOutput:         val.Get("maxOutputTokens").Int(),

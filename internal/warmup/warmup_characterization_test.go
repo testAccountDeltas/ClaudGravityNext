@@ -227,3 +227,104 @@ func TestWrapAntigravityPayload_SubagentCarriesParentAndType(t *testing.T) {
 		t.Fatal("the root conversation's own call must not carry parent_cascade_id")
 	}
 }
+
+// TestWrapAntigravityPayload_ModelEnumFallsBackToModelName proves
+// AUDIT_MITM_FLOWS_2026-12-06.md finding #4: labels.model_enum uses
+// WrapOptions.ModelEnum (the catalog's real MODEL_PLACEHOLDER_* string)
+// when set, and falls back to the plain model name only when it's empty
+// (no catalog entry yet).
+func TestWrapAntigravityPayload_ModelEnumFallsBackToModelName(t *testing.T) {
+	payload := []byte(`{"contents":[]}`)
+
+	withEnum := WrapAntigravityPayload("gemini-4-hydrogen-medium", payload, "", 0, "", WrapOptions{ModelEnum: "MODEL_PLACEHOLDER_M526"})
+	if got := gjson.GetBytes(withEnum, "request.labels.model_enum").String(); got != "MODEL_PLACEHOLDER_M526" {
+		t.Fatalf("labels.model_enum = %q, want the catalog enum", got)
+	}
+
+	withoutEnum := WrapAntigravityPayload("gemini-4-hydrogen-medium", payload, "", 0, "", WrapOptions{})
+	if got := gjson.GetBytes(withoutEnum, "request.labels.model_enum").String(); got != "gemini-4-hydrogen-medium" {
+		t.Fatalf("labels.model_enum = %q, want the plain model name as fallback", got)
+	}
+}
+
+// TestWrapAntigravityPayload_UsedClaudeLabelsAreSticky proves
+// AUDIT_MITM_FLOWS_2026-12-06.md finding #8: labels.used_claude/
+// used_claude_conservative/used_non_gemini_model stay "true" on a
+// gemini-* call once cascade.Info.UsedClaude/UsedNonGemini are already
+// sticky-true from an earlier claude-* call in the same cascade.
+func TestWrapAntigravityPayload_UsedClaudeLabelsAreSticky(t *testing.T) {
+	payload := []byte(`{"contents":[]}`)
+	sticky := cascade.Info{CascadeID: "c1", RootCascadeID: "c1", TrajectoryID: "t1", Step: 2, UsedClaude: true, UsedNonGemini: true}
+	wrapped := WrapAntigravityPayload("gemini-4-hydrogen-medium", payload, "", 0, "", WrapOptions{Cascade: sticky})
+
+	for _, field := range []string{"used_claude", "used_claude_conservative", "used_non_gemini_model"} {
+		if got := gjson.GetBytes(wrapped, "request.labels."+field).String(); got != "true" {
+			t.Errorf("labels.%s = %q, want true (sticky from an earlier claude call)", field, got)
+		}
+	}
+}
+
+// TestWrapAntigravityPayload_CheckpointEnvelopeOmitsLabelsAndMaxOutputTokens
+// proves AUDIT_MITM_FLOWS_2026-12-06.md finding #5: a title/summary
+// (checkpoint) call gets a bare "checkpoint/<uuid>" requestId, no
+// request.labels at all, no generationConfig.maxOutputTokens, but still
+// carries request.sessionId — unlike the normal "agent" envelope.
+func TestWrapAntigravityPayload_CheckpointEnvelopeOmitsLabelsAndMaxOutputTokens(t *testing.T) {
+	payload := []byte(`{"contents":[{"role":"user","parts":[{"text":"hi"}]}],"generationConfig":{"maxOutputTokens":48,"thinkingConfig":{"includeThoughts":true,"thinkingLevel":"LOW"}}}`)
+	casc := cascade.Info{CascadeID: "c1", RootCascadeID: "c1", TrajectoryID: "t1", Step: 0}
+	wrapped := WrapAntigravityPayload("gemini-3.5-flash-lite", payload, "", 0, "", WrapOptions{Cascade: casc, IsCheckpoint: true})
+
+	if got := gjson.GetBytes(wrapped, "requestType").String(); got != "checkpoint" {
+		t.Fatalf("requestType = %q, want checkpoint", got)
+	}
+	if got := gjson.GetBytes(wrapped, "requestId").String(); !strings.HasPrefix(got, "checkpoint/") {
+		t.Fatalf("requestId = %q, want a checkpoint/<uuid> id", got)
+	}
+	if gjson.GetBytes(wrapped, "request.labels").Exists() {
+		t.Fatal("a checkpoint call must not carry request.labels")
+	}
+	if !gjson.GetBytes(wrapped, "request.sessionId").Exists() {
+		t.Fatal("a checkpoint call must still carry request.sessionId")
+	}
+	if gjson.GetBytes(wrapped, "request.generationConfig.maxOutputTokens").Exists() {
+		t.Fatal("a checkpoint call must not carry generationConfig.maxOutputTokens")
+	}
+	if got := gjson.GetBytes(wrapped, "request.generationConfig.thinkingConfig.thinkingLevel").String(); got != "LOW" {
+		t.Fatalf("thinkingConfig must survive, got thinkingLevel=%q", got)
+	}
+}
+
+// TestWrapWebSearchPayload_OmitsRequestIdSessionIdAndLabels proves the
+// web_search envelope matches the real client's deliberately minimal
+// shape (AUDIT_MITM_FLOWS_2026-12-06.md finding #3): no requestId, no
+// request.sessionId, no request.labels at all — unlike every other
+// Antigravity call this gateway sends.
+func TestWrapWebSearchPayload_OmitsRequestIdSessionIdAndLabels(t *testing.T) {
+	payload := []byte(`{"contents":[{"role":"user","parts":[{"text":"q"}]}],"tools":[{"googleSearch":{}}]}`)
+	wrapped := WrapWebSearchPayload("gemini-3.5-flash-lite", payload, "", "You are a search engine bot.")
+
+	if gjson.GetBytes(wrapped, "requestId").Exists() {
+		t.Fatal("web_search envelope must not carry requestId")
+	}
+	if gjson.GetBytes(wrapped, "request.sessionId").Exists() {
+		t.Fatal("web_search envelope must not carry request.sessionId")
+	}
+	if gjson.GetBytes(wrapped, "request.labels").Exists() {
+		t.Fatal("web_search envelope must not carry request.labels")
+	}
+	if got := gjson.GetBytes(wrapped, "requestType").String(); got != "web_search" {
+		t.Fatalf("requestType = %q, want web_search", got)
+	}
+	if got := gjson.GetBytes(wrapped, "model").String(); got != "gemini-3.5-flash-lite" {
+		t.Fatalf("model = %q", got)
+	}
+	if got := gjson.GetBytes(wrapped, "request.systemInstruction.role").String(); got != "user" {
+		t.Fatalf("systemInstruction.role = %q, want user", got)
+	}
+	if got := gjson.GetBytes(wrapped, "request.systemInstruction.parts.0.text").String(); got != "You are a search engine bot." {
+		t.Fatalf("systemInstruction text = %q", got)
+	}
+	if got := gjson.GetBytes(wrapped, "project").String(); got != "aicode-consumers" {
+		t.Fatalf("empty projectID must default to aicode-consumers, got %q", got)
+	}
+}

@@ -16,7 +16,7 @@ func TestResolveCascadeContext_AuxiliaryGetsOwnSelfRootedCascade(t *testing.T) {
 	p := &reqctx.Params{SessionID: "sess-aux-test", AgentType: "auxiliary"}
 	bucketKey := sessionBucketKey(p)
 
-	casc, subagentType := resolveCascadeContext(p, bucketKey, "acc@example.com", "")
+	casc, subagentType := resolveCascadeContext(p, bucketKey, "acc@example.com", "", "gemini-4-hydrogen-medium")
 	if casc.CascadeID != casc.RootCascadeID {
 		t.Fatalf("auxiliary must be self-rooted (CascadeID == RootCascadeID), got %+v", casc)
 	}
@@ -35,9 +35,9 @@ func TestResolveCascadeContext_RealSubagentIsRootedUnderMainThread(t *testing.T)
 
 	// Advance the main thread first so its root cascade id is established.
 	root := &reqctx.Params{SessionID: "sess-sub-test"}
-	rootCasc, _ := resolveCascadeContext(root, sessionBucketKey(root), "acc@example.com", "")
+	rootCasc, _ := resolveCascadeContext(root, sessionBucketKey(root), "acc@example.com", "", "gemini-4-hydrogen-medium")
 
-	casc, subagentType := resolveCascadeContext(p, bucketKey, "acc@example.com", "")
+	casc, subagentType := resolveCascadeContext(p, bucketKey, "acc@example.com", "", "gemini-4-hydrogen-medium")
 	if casc.CascadeID == casc.RootCascadeID {
 		t.Fatalf("a real subagent must get its OWN cascade id, distinct from its root, got %+v", casc)
 	}

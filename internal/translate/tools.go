@@ -227,7 +227,11 @@ func applyToolsDeclaration(out string, root gjson.Result, tenant config.TenantCo
 			}
 			switch choiceType {
 			case "auto":
-				out, _ = sjson.Set(out, "toolConfig.functionCallingConfig.mode", "AUTO")
+				// AUDIT_MITM_FLOWS_2026-12-06.md finding #7: zero occurrences
+				// of toolConfig across every real "agent" call with tools in
+				// a live traffic capture — AUTO is Gemini's own default
+				// whenever tools are present, so the real client never
+				// bothers sending it explicitly either.
 			case "any", "required":
 				out, _ = sjson.Set(out, "toolConfig.functionCallingConfig.mode", "ANY")
 			case "tool":

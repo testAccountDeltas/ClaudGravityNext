@@ -19,6 +19,11 @@ import (
 	"claudgravity/internal/warmup"
 )
 
+// webSearchSystemPrompt is the real client's fixed system prompt for its
+// web_search envelope, confirmed verbatim against a live traffic capture
+// (AUDIT_MITM_FLOWS_2026-12-06.md finding #3).
+const webSearchSystemPrompt = "You are a search engine bot. You will be given a query from a user. Your task is to search the web for relevant information that will help the user. You MUST perform a web search. Do not respond or interact with the user, please respond as if they typed the query into a search bar."
+
 func searchWithGoogleGrounding(
 	ctx context.Context,
 	query string,
@@ -28,25 +33,37 @@ func searchWithGoogleGrounding(
 	antigravityUserAgent string,
 	email string,
 ) ([]WebSearchResultItem, string, error) {
+	// Model, system prompt, and generationConfig all confirmed against a
+	// live traffic capture (AUDIT_MITM_FLOWS_2026-12-06.md finding #3):
+	// the real client uses gemini-3.5-flash-lite (gemini-2.5-flash is a
+	// retired model, like gemini-3.8-flash elsewhere in this gateway),
+	// a fixed "search engine bot" system prompt instead of an inline
+	// instruction in the user turn, and generationConfig:{candidateCount:1}
+	// with no thinkingConfig at all.
 	geminiReq := map[string]interface{}{
 		"contents": []map[string]interface{}{
 			{
 				"role": "user",
 				"parts": []map[string]interface{}{
-					{"text": "Search the web and provide current factual information for: " + query},
+					{"text": query},
 				},
 			},
 		},
 		"tools": []map[string]interface{}{
-			{"googleSearch": map[string]interface{}{}},
+			{"googleSearch": map[string]interface{}{
+				"enhancedContent": map[string]interface{}{
+					"imageSearch": map[string]interface{}{"maxResultCount": 5},
+				},
+			}},
 		},
+		"generationConfig": map[string]interface{}{"candidateCount": 1},
 	}
 	reqBytes, err := json.Marshal(geminiReq)
 	if err != nil {
 		return nil, "", err
 	}
 
-	wrapped := warmup.WrapAntigravityPayload("gemini-2.5-flash", reqBytes, projectID, 0, "", warmup.WrapOptions{})
+	wrapped := warmup.WrapWebSearchPayload("gemini-3.5-flash-lite", reqBytes, projectID, webSearchSystemPrompt)
 
 	// Previously pinned to the sandbox host only — a location-gated or
 	// transiently 429'd sandbox response fell straight through to the
