@@ -185,7 +185,7 @@ func TestResolveTieringAndEffort_OpusMaxEffort(t *testing.T) {
 
 func TestResolveTieringAndEffort_NoThinkingFieldMeansZeroBudget(t *testing.T) {
 	for _, m := range []string{"claude-opus-4-5", "claude-sonnet-4-5", "claude-haiku-4-5", "opus"} {
-		for _, class := range []string{"main", "subagent"} {
+		for _, class := range []string{"main", "subagent", "auxiliary"} {
 			for _, effort := range []string{"", "low", "high", "max"} {
 				req := map[string]interface{}{"model": m}
 				if effort != "" {
@@ -205,8 +205,11 @@ func TestResolveTieringAndEffort_NoThinkingFieldMeansZeroBudget(t *testing.T) {
 // real client's own title/summary generator (requestType "checkpoint")
 // sends thinkingConfig {includeThoughts:true, thinkingLevel:"LOW"}
 // unconditionally, even though Claude Code's own auxiliary title/summary
-// calls never set a "thinking" field at all — so "auxiliary" must still
-// get the cheap 2048 budget here, unlike every other class.
+// calls never set a "thinking" field at all — but ONLY when the caller
+// (translate.go) confirms the real system prompt actually matched a
+// title/summary marker (SetAuxiliaryTitleMarker), never for "auxiliary"
+// classified purely by the generic maxTokens<=64 heuristic (see the
+// previous test): that one has no capture evidence behind it at all.
 func TestResolveTieringAndEffort_AuxiliaryForcesLowThinkingEvenWithoutAThinkingField(t *testing.T) {
 	for _, m := range []string{"claude-opus-4-5", "claude-sonnet-4-5", "claude-haiku-4-5", "opus"} {
 		for _, effort := range []string{"", "low", "high", "max"} {
@@ -214,8 +217,9 @@ func TestResolveTieringAndEffort_AuxiliaryForcesLowThinkingEvenWithoutAThinkingF
 			if effort != "" {
 				req["output_config"] = map[string]interface{}{"effort": effort}
 			}
+			SetAuxiliaryTitleMarker(req, true)
 			if _, budget := ResolveTieringAndEffort(req, "auxiliary", "main"); budget != 2048 {
-				t.Errorf("model=%s class=auxiliary effort=%q: no thinking field must still force the cheap 2048 budget, got %d", m, effort, budget)
+				t.Errorf("model=%s class=auxiliary effort=%q: title-marker-confirmed auxiliary must force the cheap 2048 budget, got %d", m, effort, budget)
 			}
 		}
 	}

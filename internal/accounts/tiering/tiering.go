@@ -22,6 +22,24 @@ const maxThinkingBudget = 65535
 // midThinkingBudget caps thinking for compaction/workflow requests.
 const midThinkingBudget = 8192
 
+// auxTitleMarkerKey is a private key the caller (translate.go) sets on
+// the input map, passed to ResolveTieringAndEffort, to carry
+// HasAuxiliaryMarker's result through — see its use below for why this
+// needs to be narrower than the plain "auxiliary" reqClass check. Doing
+// it this way (an extra map key) instead of a new function parameter
+// keeps every one of this function's many direct callers in tests
+// unaffected: they simply don't set it, and default to the old behavior.
+const auxTitleMarkerKey = "__aux_title_marker__"
+
+// SetAuxiliaryTitleMarker records on m (the map ResolveTieringAndEffort
+// will be called with) whether HasAuxiliaryMarker matched the real
+// request's system prompt. Call this from the input-map builder before
+// ResolveTieringAndEffort; harmless to call unconditionally, since the
+// consuming check also requires reqClass=="auxiliary".
+func SetAuxiliaryTitleMarker(m map[string]interface{}, confirmed bool) {
+	m[auxTitleMarkerKey] = confirmed
+}
+
 func isHaikuFastFlashModel(model string) bool {
 	switch model {
 	case "gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite":
@@ -329,16 +347,21 @@ func ResolveTieringAndEffort(claudeReqJSON map[string]interface{}, reqClass stri
 		}
 	}
 	if !thinkingOn {
-		if cheap {
-			// Confirmed against a live traffic capture (captures_live_
-			// 2026-12-06 in the agyCli reference): the real client's own
-			// title generator (requestType "checkpoint", system prompt
-			// "You are a conversation title generator", model gemini-3.5-
-			// flash-lite) sends thinkingConfig {includeThoughts:true,
-			// thinkingLevel:"LOW"} unconditionally — Claude Code's own
-			// title/summary auxiliary calls never set a "thinking" field
-			// at all, so without this override the budget collapsed to 0
-			// and diverged from the real client's wire behavior here.
+		// titleMarkerConfirmed (set by translate.go, present only when
+		// reqClass=="auxiliary" AND HasAuxiliaryMarker matched the real
+		// system prompt) is deliberately narrower than the plain "cheap"
+		// check: a live traffic capture (captures_live_2026-12-06 in the
+		// agyCli reference) confirmed the real client's own title
+		// generator (requestType "checkpoint", system prompt "You are a
+		// conversation title generator", model gemini-3.5-flash-lite)
+		// sends thinkingConfig {includeThoughts:true, thinkingLevel:
+		// "LOW"} unconditionally even though Claude Code's own title/
+		// summary call never sets a "thinking" field — but "auxiliary"
+		// also catches ANY small tool-less request via the generic
+		// maxTokens<=64 heuristic in classify.go, which has no such
+		// confirmation and must keep collapsing to budget 0.
+		titleMarkerConfirmed, _ := claudeReqJSON[auxTitleMarkerKey].(bool)
+		if cheap && titleMarkerConfirmed {
 			budget = cheapThinkingBudget
 		} else {
 			budget = 0

@@ -20,6 +20,23 @@ var auxiliaryMarkers = []string{
 	"classifier",
 }
 
+// HasAuxiliaryMarker reports whether systemText contains one of Claude
+// Code's own background-helper system-prompt fragments (session title,
+// topic detection, summary, classifier). Exported so tiering.go's thinking-
+// budget resolution can tell "a title/summary request" (confirmed by a
+// live capture to force LOW thinking server-side — see tiering.go) apart
+// from the broader maxTokens<=64 heuristic below, which catches any small
+// request regardless of what it actually is.
+func HasAuxiliaryMarker(systemText string) bool {
+	sys := strings.ToLower(systemText)
+	for _, m := range auxiliaryMarkers {
+		if strings.Contains(sys, m) {
+			return true
+		}
+	}
+	return false
+}
+
 // ClassifyRequestClass returns the effective request class. An explicit
 // x-claude-code-request-class value always wins. Without it (hint headers
 // are optional: CLAUDE_CODE_GATEWAY_HINT_HEADERS), small tool-less requests
@@ -32,14 +49,7 @@ func ClassifyRequestClass(reqClass, model string, maxTokens int64, hasTools bool
 	if hasTools || maxTokens <= 0 {
 		return reqClass
 	}
-	sys := strings.ToLower(systemText)
-	marker := false
-	for _, m := range auxiliaryMarkers {
-		if strings.Contains(sys, m) {
-			marker = true
-			break
-		}
-	}
+	marker := HasAuxiliaryMarker(systemText)
 	haiku := ModelFamily(NormalizeModelID(model)) == "haiku"
 	switch {
 	case maxTokens <= 64:

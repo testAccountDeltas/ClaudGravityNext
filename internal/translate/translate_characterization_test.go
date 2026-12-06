@@ -1223,3 +1223,41 @@ func TestDeferredToolPlaceholderIsNotDeclared(t *testing.T) {
 		}
 	}
 }
+
+// TestConvert_AuxiliaryTitleRequestForcesLowThinking is the end-to-end
+// wiring proof for tiering.SetAuxiliaryTitleMarker: a reqClass=="auxiliary"
+// request whose system prompt actually matches a title-generator marker
+// (confirmed against a live traffic capture, captures_live_2026-12-06 in
+// the agyCli reference — the real client forces LOW thinking for this
+// exact call shape) must come out with non-zero thinkingBudget/
+// thinkingConfig even though the request itself never set "thinking".
+func TestConvert_AuxiliaryTitleRequestForcesLowThinking(t *testing.T) {
+	req := `{"model":"claude-haiku-4-5","max_tokens":48,` +
+		`"system":"Generate a concise title for this conversation. Respond with only the title.",` +
+		`"messages":[{"role":"user","content":"hi"}]}`
+	res, err := ConvertClaudeRequestToGemini([]byte(req), config.TenantConfig{}, "auxiliary", "main", "s", "i", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.ThinkingBudget != 2048 {
+		t.Fatalf("title-marker-confirmed auxiliary request must get the cheap 2048 budget, got %d", res.ThinkingBudget)
+	}
+	if !gjson.GetBytes(res.GeminiBody, "generationConfig.thinkingConfig.includeThoughts").Bool() {
+		t.Fatalf("expected includeThoughts:true, body: %s", res.GeminiBody)
+	}
+
+	// Same request class and max_tokens, but a system prompt that does NOT
+	// match any title/summary marker: must stay at budget 0, same as
+	// before this fix — the generic maxTokens<=64-style "auxiliary"
+	// classification has no capture evidence behind it.
+	req2 := `{"model":"claude-haiku-4-5","max_tokens":48,` +
+		`"system":"You are a helpful coding assistant.",` +
+		`"messages":[{"role":"user","content":"hi"}]}`
+	res2, err := ConvertClaudeRequestToGemini([]byte(req2), config.TenantConfig{}, "auxiliary", "main", "s", "i", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res2.ThinkingBudget != 0 {
+		t.Fatalf("auxiliary without a title marker must stay at budget 0, got %d", res2.ThinkingBudget)
+	}
+}

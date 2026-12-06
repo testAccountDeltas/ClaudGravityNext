@@ -32,6 +32,7 @@ import (
 	"claudgravity/internal/accounts"
 	"claudgravity/internal/accounts/tiering"
 	"claudgravity/internal/config"
+	"claudgravity/internal/editrepair"
 	"claudgravity/internal/logx"
 	"claudgravity/internal/protocol/claude"
 	"claudgravity/internal/sanitize"
@@ -193,7 +194,11 @@ func ConvertClaudeRequestToGemini(claudeJSON []byte, tenant config.TenantConfig,
 	}
 
 	// 1. Dynamic Tiering & Model Effort Resolution.
-	modelName, budget := tiering.ResolveTieringAndEffort(tieringInputMap(req), reqClass, agentKey)
+	tieringInput := tieringInputMap(req)
+	if reqClass == "auxiliary" {
+		tiering.SetAuxiliaryTitleMarker(tieringInput, tiering.HasAuxiliaryMarker(editrepair.ExtractSystemPromptText(claudeJSON)))
+	}
+	modelName, budget := tiering.ResolveTieringAndEffort(tieringInput, reqClass, agentKey)
 	if modelName == "" {
 		modelName = tenant.DefaultModel
 	}
