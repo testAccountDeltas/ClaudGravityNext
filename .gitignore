@@ -1,6 +1,7 @@
 # ===== Секреты и реальные учётные данные — НИКОГДА не коммитить =====
 config.json
 session_affinity.json
+cascade_state.json
 auths/*.json
 auths/**/*.json
 certs/

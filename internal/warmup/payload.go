@@ -152,16 +152,21 @@ func WrapAntigravityPayload(modelName string, payload []byte, projectID string, 
 	}
 	// The Antigravity client's protobuf-JSON is camelCase throughout; the
 	// gateway's internal Gemini body spells this one key in snake_case.
+	// systemInstruction.role is "user" on every real call (confirmed
+	// against a live traffic capture across four unrelated model
+	// families — gemini-4-hydrogen, gemini-3.5-flash-lite, claude-opus-
+	// 5-5 — AUDIT_ACCOUNT_BANS_FULL_2026-12-06.md); a previous "REST spec
+	// doesn't require it" assumption was never confirmed and is now
+	// directly contradicted. Set only here (the Antigravity envelope),
+	// not in translate/system.go, so the public (non-Antigravity) Gemini
+	// Developer API path — unconfirmed either way — is unaffected.
 	if si := gjson.Get(template, "request.system_instruction"); si.Exists() && !gjson.Get(template, "request.systemInstruction").Exists() {
 		raw := si.Raw
 		template, _ = sjson.Delete(template, "request.system_instruction")
 		template, _ = sjson.SetRaw(template, "request.systemInstruction", raw)
 	}
-	// The Antigravity client does not send maxOutputTokens for Gemini models
-	// (only Claude models carry one); the gateway enforces the client's
-	// max_tokens on the visible answer itself. Matches the reference relay.
-	if !strings.Contains(modelName, "claude") {
-		template, _ = sjson.Delete(template, "request.generationConfig.maxOutputTokens")
+	if gjson.Get(template, "request.systemInstruction").Exists() {
+		template, _ = sjson.Set(template, "request.systemInstruction.role", "user")
 	}
 
 	template, _ = sjson.Set(template, "request.sessionId", sessionID)

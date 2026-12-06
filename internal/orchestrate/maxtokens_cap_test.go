@@ -138,11 +138,15 @@ func TestCap_EmptyMaxTokens_RetriesOnceWithWiderAllowance(t *testing.T) {
 			if r.auths[0] != r.auths[1] {
 				t.Fatalf("the widening retry must stay on the same account")
 			}
-			// The Antigravity client sends no maxOutputTokens for Gemini models, so
-			// neither attempt carries one on the wire (the upstream default
-			// applies); the retry itself still happens.
-			if firstMax != 0 || secondMax != 0 {
-				t.Fatalf("maxOutputTokens must not be sent to the Antigravity upstream: first=%d second=%d", firstMax, secondMax)
+			// maxOutputTokens IS sent for Gemini models too (confirmed
+			// against a live traffic capture, AUDIT_ACCOUNT_BANS_FULL_
+			// 2026-12-06.md); the widened retry must carry a LARGER value
+			// than the first attempt.
+			if firstMax == 0 || secondMax == 0 {
+				t.Fatalf("maxOutputTokens must be sent on both attempts: first=%d second=%d", firstMax, secondMax)
+			}
+			if secondMax <= firstMax {
+				t.Fatalf("the widened retry's maxOutputTokens must exceed the first attempt's: first=%d second=%d", firstMax, secondMax)
 			}
 		})
 	}

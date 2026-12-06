@@ -11,10 +11,10 @@ import (
 )
 
 // What a generation call looks like to Google. The Antigravity client sends a
-// short, fixed set of headers and a request without safetySettings or (for a
-// Gemini model) maxOutputTokens; a third-party client that adds identities of
-// other products (the Cloud Shell editor's X-Goog-Api-Client, gemini-cli's
-// Client-Metadata) or switches every safety category off is easy to tell apart.
+// short, fixed set of headers and a request without safetySettings; a
+// third-party client that adds identities of other products (the Cloud Shell
+// editor's X-Goog-Api-Client, gemini-cli's Client-Metadata) or switches every
+// safety category off is easy to tell apart.
 // The account that was banned for a Terms of Service violation prompted this
 // test; the shape follows the reference relay, which has not been banned.
 func TestUpstreamIdentity_GenerationCallLooksLikeTheAntigravityClient(t *testing.T) {
@@ -41,13 +41,24 @@ func TestUpstreamIdentity_GenerationCallLooksLikeTheAntigravityClient(t *testing
 				t.Errorf("stream=%v: header %s must not be sent (%q)", streaming, h, hdr.Get(h))
 			}
 		}
-		for _, path := range []string{"request.safetySettings", "request.generationConfig.maxOutputTokens", "safetySettings"} {
+		for _, path := range []string{"request.safetySettings", "safetySettings"} {
 			if gjson.Get(body, path).Exists() {
 				t.Errorf("stream=%v: %s must not be sent: %s", streaming, path, gjson.Get(body, path).Raw)
 			}
 		}
+		// maxOutputTokens IS sent for Gemini models too (confirmed against a
+		// live traffic capture, AUDIT_ACCOUNT_BANS_FULL_2026-12-06.md) — an
+		// earlier, unconfirmed assumption had the gateway deleting it.
+		if !gjson.Get(body, "request.generationConfig.maxOutputTokens").Exists() {
+			t.Errorf("stream=%v: generationConfig.maxOutputTokens must be sent: %.300s", streaming, body)
+		}
 		if gjson.Get(body, "request.system_instruction").Exists() || gjson.Get(body, "request.systemInstruction.parts.0.text").String() == "" {
 			t.Errorf("stream=%v: the system instruction must be spelled systemInstruction on the wire: %.300s", streaming, body)
+		}
+		// systemInstruction.role must be "user" (confirmed against the same
+		// live traffic capture across four unrelated model families).
+		if gjson.Get(body, "request.systemInstruction.role").String() != "user" {
+			t.Errorf("stream=%v: systemInstruction.role must be \"user\": %.300s", streaming, body)
 		}
 		if gjson.Get(body, "userAgent").String() != "antigravity" ||
 			!strings.HasPrefix(gjson.Get(body, "requestId").String(), "agent/") || gjson.Get(body, "request.sessionId").String() == "" {
