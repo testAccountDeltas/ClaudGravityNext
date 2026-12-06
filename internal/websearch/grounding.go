@@ -44,7 +44,7 @@ func searchWithGoogleGrounding(
 		return nil, "", err
 	}
 
-	wrapped := warmup.WrapAntigravityPayload("gemini-2.5-flash", reqBytes, projectID, 0, "")
+	wrapped := warmup.WrapAntigravityPayload("gemini-2.5-flash", reqBytes, projectID, 0, "", warmup.WrapOptions{})
 
 	// Previously pinned to the sandbox host only — a location-gated or
 	// transiently 429'd sandbox response fell straight through to the

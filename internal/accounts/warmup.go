@@ -55,7 +55,7 @@ func (am *AccountManager) WarmupSingleAccount(ctx context.Context, email string)
 	am.mu.RUnlock()
 
 	rawRequest := `{"contents":[{"role":"user","parts":[{"text":"hi"}]}],"systemInstruction":{"parts":[{"text":"You are a helpful assistant."}]}}`
-	wrapped := warmup.WrapAntigravityPayload("gemini-2.5-flash", []byte(rawRequest), projectID, 0, "")
+	wrapped := warmup.WrapAntigravityPayload("gemini-2.5-flash", []byte(rawRequest), projectID, 0, "", warmup.WrapOptions{})
 
 	var lastErr error
 	var lastStatus int

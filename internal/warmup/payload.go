@@ -13,8 +13,27 @@ import (
 
 	"github.com/google/uuid"
 
+	"claudgravity/internal/cascade"
 	"claudgravity/internal/sessionkey"
 )
+
+// WrapOptions carries the per-call cascade/trajectory identity and
+// subagent context for the Antigravity envelope's labels block. The zero
+// value is valid and means "no conversation-level cascade state": used by
+// the one-off, never-repeated call sites (the websearch grounding probe,
+// the account warmup probe) where a fresh, unlinked cascade/trajectory id
+// pair is harmless since nothing else is ever sent under that identity.
+type WrapOptions struct {
+	// Cascade identifies the conversation/subagent-instance this call
+	// belongs to (same granularity as session affinity) — pass the
+	// cascade.Advance result for every call on the real request path.
+	Cascade cascade.Info
+	// SubagentType is the real client's labels.subagent_type (confirmed
+	// against a live traffic capture, docs/22 in the agyCli reference —
+	// e.g. "research"): set only when this call is NOT the root
+	// conversation (Cascade.CascadeID != Cascade.RootCascadeID).
+	SubagentType string
+}
 
 // AntigravityHosts is the host list used by the one-off warmup probe
 // (ported alongside WrapAntigravityPayload since both travel together in
@@ -45,8 +64,9 @@ var MainInferenceHosts = []string{
 // conversation's normal, stable bucket (same every call, for prompt-cache
 // reuse); bumping it (1, 2, ...) rotates to a fresh session bucket on the
 // SAME account/conversation, which is how a request recovers from Google's
-// per-session ~1,048,576-token wall.
-func WrapAntigravityPayload(modelName string, payload []byte, projectID string, generation int, fallbackSessionKey string) []byte {
+// per-session ~1,048,576-token wall. opts carries the cascade/trajectory
+// identity for the labels block; its zero value is valid (see WrapOptions).
+func WrapAntigravityPayload(modelName string, payload []byte, projectID string, generation int, fallbackSessionKey string, opts WrapOptions) []byte {
 	var requestRaw string
 	if reqNode := gjson.GetBytes(payload, "request"); reqNode.IsObject() {
 		requestRaw = reqNode.Raw
@@ -73,22 +93,26 @@ func WrapAntigravityPayload(modelName string, payload []byte, projectID string, 
 	// Derive stable session ID early so it can be reused for both
 	// request.sessionId and the conversation-segment of requestId.
 	sessionID := sessionkey.GenerateStableSessionID(payload, generation, fallbackSessionKey)
-	// requestId format matches the real agy.exe cascade format:
-	// "agent/<convo-seg>/<timestamp-ms>/<trajectory-id>/<step>"
-	// convo-seg is derived from the stable session key (a large signed integer
-	// rendered as a string); stripping any leading "-" keeps it URL-safe while
-	// remaining stable across all requests in the same conversation.
-	// trajectoryID is a fresh id per call: the real client appears to reuse one
-	// trajectory id across several steps of the same turn (step advances
-	// 1, 3, ... in the captured traffic) which would need per-conversation
-	// step-counter state this pure function doesn't have — generating a
-	// fresh one per call is a known, documented simplification, not a claim
-	// of exact step-sequence parity.
-	convoSeg := strings.TrimPrefix(sessionID, "-")
-	trajectoryID := uuid.NewString()
-	requestID := "agent/" + convoSeg + "/" +
+
+	// casc identifies this call's cascade/trajectory. The zero value (no
+	// conversation state tracked for this call site) falls back to a
+	// fresh, unlinked id pair — only the non-conversational one-off call
+	// sites (websearch grounding, the account warmup probe) hit this path.
+	casc := opts.Cascade
+	if casc.CascadeID == "" {
+		casc = cascade.Info{CascadeID: uuid.NewString(), TrajectoryID: uuid.NewString()}
+		casc.RootCascadeID = casc.CascadeID
+	}
+
+	// requestId format matches the real agy.exe cascade format, confirmed
+	// against a live traffic capture (docs/22 in the agyCli reference):
+	// "agent/<cascade-id>/<timestamp-ms>/<trajectory-id>/<step>"
+	// — cascade_id and trajectory_id are the SAME values the labels block
+	// below carries, and <step> is casc.Step+1 (the capture showed
+	// last_step_index N paired with requestId step N+1 every time).
+	requestID := "agent/" + casc.CascadeID + "/" +
 		strconv.FormatInt(time.Now().UnixMilli(), 10) + "/" +
-		trajectoryID + "/1"
+		casc.TrajectoryID + "/" + strconv.Itoa(casc.Step+1)
 
 	template := `{"project":"","model":"","userAgent":"antigravity","requestId":"","requestType":"agent","request":{}}`
 	template, _ = sjson.Set(template, "project", pid)
@@ -97,26 +121,33 @@ func WrapAntigravityPayload(modelName string, payload []byte, projectID string, 
 	template, _ = sjson.SetRaw(template, "request", requestRaw)
 
 	// labels: metadata-only block attached to every real generateContent
-	// call (docs/22 in the agyCli reference). Best-effort approximation —
-	// model_enum should be a Google-internal MODEL_PLACEHOLDER_* enum we
-	// have no production mapping for, so the plain model name is sent
-	// instead; last_step_index/request_id assume a single-step turn (see
-	// the trajectoryID comment above); used_claude is always true because
-	// this gateway only ever receives Claude-shaped requests.
+	// call (docs/22 in the agyCli reference). model_enum/used_claude* have
+	// no confirmed production mapping (the capture used Gemini models
+	// throughout, so used_claude/used_non_gemini_model were "false" the
+	// whole session — the true value for a Claude-backed call is still
+	// unconfirmed) — kept as a best-effort approximation, not a claim of
+	// exact semantics. last_execution_id (present from a trajectory's 3rd
+	// call onward, changing every few calls in the capture) is omitted
+	// entirely rather than guessed: its real trigger wasn't identifiable
+	// from a single capture.
 	usedNonGemini := "true"
 	if strings.Contains(modelName, "gemini") {
 		usedNonGemini = "false"
 	}
-	template, _ = sjson.Set(template, "request.labels.cascade_id", convoSeg)
-	template, _ = sjson.Set(template, "request.labels.root_cascade_id", convoSeg)
-	template, _ = sjson.Set(template, "request.labels.trajectory_id", trajectoryID)
-	template, _ = sjson.Set(template, "request.labels.last_step_index", "0")
-	template, _ = sjson.Set(template, "request.labels.request_id", trajectoryID+"-0")
+	template, _ = sjson.Set(template, "request.labels.cascade_id", casc.CascadeID)
+	template, _ = sjson.Set(template, "request.labels.root_cascade_id", casc.RootCascadeID)
+	template, _ = sjson.Set(template, "request.labels.trajectory_id", casc.TrajectoryID)
+	template, _ = sjson.Set(template, "request.labels.last_step_index", strconv.Itoa(casc.Step))
+	template, _ = sjson.Set(template, "request.labels.request_id", casc.TrajectoryID+"-"+strconv.Itoa(casc.Step))
 	template, _ = sjson.Set(template, "request.labels.model_enum", modelName)
 	template, _ = sjson.Set(template, "request.labels.trajectory_source", "CORTEX_TRAJECTORY_SOURCE_CLI")
 	template, _ = sjson.Set(template, "request.labels.used_claude", "true")
 	template, _ = sjson.Set(template, "request.labels.used_claude_conservative", "false")
 	template, _ = sjson.Set(template, "request.labels.used_non_gemini_model", usedNonGemini)
+	if opts.SubagentType != "" && casc.RootCascadeID != "" && casc.RootCascadeID != casc.CascadeID {
+		template, _ = sjson.Set(template, "request.labels.parent_cascade_id", casc.RootCascadeID)
+		template, _ = sjson.Set(template, "request.labels.subagent_type", opts.SubagentType)
+	}
 	// The Antigravity client's protobuf-JSON is camelCase throughout; the
 	// gateway's internal Gemini body spells this one key in snake_case.
 	if si := gjson.Get(template, "request.system_instruction"); si.Exists() && !gjson.Get(template, "request.systemInstruction").Exists() {

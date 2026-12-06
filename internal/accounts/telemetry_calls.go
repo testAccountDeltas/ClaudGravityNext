@@ -25,6 +25,33 @@ var backgroundTelemetryCalls = []string{
 	"listExperiments",
 }
 
+// WriteTrajectoryAcls fires the real agy.exe client's once-per-new-
+// trajectory call (confirmed against a live traffic capture, docs/22 in
+// the agyCli reference: body is exactly {"trajectoryId":"<uuid>"}, one
+// call per newly minted trajectory_id). Fire-and-forget like the calls
+// above — nothing depends on it succeeding.
+func WriteTrajectoryAcls(accessToken, trajectoryID string) {
+	body, err := json.Marshal(map[string]string{"trajectoryId": trajectoryID})
+	if err != nil {
+		return
+	}
+	go func() {
+		req, err := http.NewRequest(http.MethodPost, QuotaHosts[0]+"/v1internal:writeTrajectoryAcls", bytes.NewReader(body))
+		if err != nil {
+			return
+		}
+		req.Header.Set("Authorization", "Bearer "+accessToken)
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("User-Agent", AntigravityUserAgent)
+		resp, err := httpClient().Do(req)
+		if err != nil {
+			return
+		}
+		_, _ = io.Copy(io.Discard, resp.Body)
+		_ = resp.Body.Close()
+	}()
+}
+
 // fireBackgroundTelemetryCalls sends the passive calls above once per
 // account per process lifetime. Best-effort: every error is dropped
 // silently, since no code path depends on these ever succeeding.

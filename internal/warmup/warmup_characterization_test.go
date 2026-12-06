@@ -10,6 +10,8 @@ import (
 	"testing"
 
 	"github.com/tidwall/gjson"
+
+	"claudgravity/internal/cascade"
 )
 
 func TestIsAntigravityLocationGateError_MatchesOnlyThatMessage(t *testing.T) {
@@ -61,7 +63,7 @@ func TestIsSessionTokenWallError_MatchesTokenCeilingMessages(t *testing.T) {
 
 func TestWrapAntigravityPayload_StructureAndDefaults(t *testing.T) {
 	payload := []byte(`{"contents":[{"role":"user","parts":[{"text":"hello"}]}]}`)
-	wrapped := WrapAntigravityPayload("gemini-2.5-flash", payload, "", 0, "")
+	wrapped := WrapAntigravityPayload("gemini-2.5-flash", payload, "", 0, "", WrapOptions{})
 
 	var v map[string]interface{}
 	if err := json.Unmarshal(wrapped, &v); err != nil {
@@ -105,7 +107,7 @@ func TestWrapAntigravityPayload_StructureAndDefaults(t *testing.T) {
 
 func TestWrapAntigravityPayload_PreservesCustomProjectID(t *testing.T) {
 	payload := []byte(`{"contents":[]}`)
-	wrapped := WrapAntigravityPayload("gemini-2.5-flash", payload, "my-real-project", 0, "")
+	wrapped := WrapAntigravityPayload("gemini-2.5-flash", payload, "my-real-project", 0, "", WrapOptions{})
 	if got := gjson.GetBytes(wrapped, "project").String(); got != "my-real-project" {
 		t.Fatalf("a non-empty projectID must be preserved, got %q", got)
 	}
@@ -113,9 +115,59 @@ func TestWrapAntigravityPayload_PreservesCustomProjectID(t *testing.T) {
 
 func TestWrapAntigravityPayload_SessionIDStableAcrossCalls(t *testing.T) {
 	payload := []byte(`{"contents":[{"role":"user","parts":[{"text":"same text"}]}]}`)
-	id1 := gjson.GetBytes(WrapAntigravityPayload("m", payload, "", 0, ""), "request.sessionId").String()
-	id2 := gjson.GetBytes(WrapAntigravityPayload("m", payload, "", 0, ""), "request.sessionId").String()
+	id1 := gjson.GetBytes(WrapAntigravityPayload("m", payload, "", 0, "", WrapOptions{}), "request.sessionId").String()
+	id2 := gjson.GetBytes(WrapAntigravityPayload("m", payload, "", 0, "", WrapOptions{}), "request.sessionId").String()
 	if id1 != id2 {
 		t.Fatalf("same payload/generation must produce the same sessionId (prefix-cache stability), got %q then %q", id1, id2)
+	}
+}
+
+// TestWrapAntigravityPayload_CascadeIdentityDrivesRequestIDAndLabels proves
+// the WrapOptions.Cascade identity (cascade_id/trajectory_id/step) flows
+// through into both requestId's segments and the labels block exactly as
+// confirmed against a live traffic capture (docs/22 in the agyCli
+// reference): requestId's cascade/trajectory segments equal
+// labels.cascade_id/trajectory_id, and requestId's step equals
+// labels.last_step_index + 1.
+func TestWrapAntigravityPayload_CascadeIdentityDrivesRequestIDAndLabels(t *testing.T) {
+	payload := []byte(`{"contents":[{"role":"user","parts":[{"text":"hi"}]}]}`)
+	casc := cascade.Info{CascadeID: "casc-1", RootCascadeID: "casc-1", TrajectoryID: "traj-1", Step: 4}
+	wrapped := WrapAntigravityPayload("gemini-3.8-flash", payload, "", 0, "", WrapOptions{Cascade: casc})
+
+	if got := gjson.GetBytes(wrapped, "requestId").String(); !strings.HasPrefix(got, "agent/casc-1/") || !strings.HasSuffix(got, "/traj-1/5") {
+		t.Fatalf("requestId must carry the cascade/trajectory ids and step+1, got %q", got)
+	}
+	if got := gjson.GetBytes(wrapped, "request.labels.cascade_id").String(); got != "casc-1" {
+		t.Fatalf("labels.cascade_id = %q", got)
+	}
+	if got := gjson.GetBytes(wrapped, "request.labels.trajectory_id").String(); got != "traj-1" {
+		t.Fatalf("labels.trajectory_id = %q", got)
+	}
+	if got := gjson.GetBytes(wrapped, "request.labels.last_step_index").String(); got != "4" {
+		t.Fatalf("labels.last_step_index = %q, want \"4\"", got)
+	}
+}
+
+// TestWrapAntigravityPayload_SubagentCarriesParentAndType proves a
+// subagent call (RootCascadeID != CascadeID) attaches parent_cascade_id/
+// subagent_type, and the root conversation's own call (RootCascadeID ==
+// CascadeID) never does — confirmed against the live capture, which only
+// ever showed these two fields on subagent trajectories.
+func TestWrapAntigravityPayload_SubagentCarriesParentAndType(t *testing.T) {
+	payload := []byte(`{"contents":[]}`)
+
+	sub := cascade.Info{CascadeID: "sub-casc", RootCascadeID: "root-casc", TrajectoryID: "sub-traj", Step: 0}
+	wrapped := WrapAntigravityPayload("gemini-3.8-flash", payload, "", 0, "", WrapOptions{Cascade: sub, SubagentType: "research"})
+	if got := gjson.GetBytes(wrapped, "request.labels.parent_cascade_id").String(); got != "root-casc" {
+		t.Fatalf("subagent call must carry parent_cascade_id = root-casc, got %q", got)
+	}
+	if got := gjson.GetBytes(wrapped, "request.labels.subagent_type").String(); got != "research" {
+		t.Fatalf("subagent call must carry subagent_type = research, got %q", got)
+	}
+
+	root := cascade.Info{CascadeID: "root-casc", RootCascadeID: "root-casc", TrajectoryID: "root-traj", Step: 0}
+	wrapped = WrapAntigravityPayload("gemini-3.8-flash", payload, "", 0, "", WrapOptions{Cascade: root})
+	if gjson.GetBytes(wrapped, "request.labels.parent_cascade_id").Exists() {
+		t.Fatal("the root conversation's own call must not carry parent_cascade_id")
 	}
 }

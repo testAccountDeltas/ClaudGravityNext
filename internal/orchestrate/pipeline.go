@@ -221,17 +221,13 @@ func (o *Orchestrator) execute(ctx context.Context, p *reqctx.Params, st *reqctx
 			}
 		}
 
-		antigravitySessionKey := p.SessionID
-		if p.InstanceID != "" {
-			antigravitySessionKey = p.SessionID + ":" + p.InstanceID
-		} else if p.AgentType == "auxiliary" {
-			// auxiliary (title/summary generation) and the main thread
-			// both carry InstanceID=="" — without this they'd collapse
-			// onto the exact same session bucket, shared between two
-			// completely different models and contexts.
-			antigravitySessionKey = p.SessionID + ":aux"
-		}
+		antigravitySessionKey := sessionBucketKey(p)
 		bump := getSessionBump(antigravitySessionKey)
+
+		// Advanced once per outer attempt, not per inner host-fallback
+		// retry: a host swap isn't a new agentic step in the real
+		// client's own bookkeeping either.
+		cascadeState, subagentType := resolveCascadeContext(p, antigravitySessionKey, attemptState.BearerToken)
 		bumpsThisAttempt := 0
 		hostIdx := 0
 		locationGatePasses := 0
@@ -256,7 +252,8 @@ func (o *Orchestrator) execute(ctx context.Context, p *reqctx.Params, st *reqctx
 				// same conversation share one sessionId, which is impossible
 				// in real agy.exe (one instance = one account = one session).
 				acctSessionKey := antigravitySessionKey + ":" + attemptState.ActiveAccount.Email
-				finalPayload = warmup.WrapAntigravityPayload(attemptState.ResolvedModelName, st.GeminiBody, projectID, bump, acctSessionKey)
+				finalPayload = warmup.WrapAntigravityPayload(attemptState.ResolvedModelName, st.GeminiBody, projectID, bump, acctSessionKey,
+					warmup.WrapOptions{Cascade: cascadeState, SubagentType: subagentType})
 			} else {
 				finalPayload = stripThoughtFieldsForPublicAPIModel(st.GeminiBody, attemptState.ResolvedModelName)
 			}
