@@ -9,6 +9,10 @@ var auxiliaryMarkers = []string{
 	"sentence-case title",
 	"sentence case title",
 	"3-5 word title",
+	// Confirmed against a live traffic capture (AUDIT_MITM_FLOWS_2026-12-06.md
+	// finding #1): the real client's checkpoint/title call's system prompt
+	// phrase, not covered by the fragments above.
+	"conversation title generator",
 	"summarize this coding session",
 	"summarize the conversation",
 	"summarise the conversation",
