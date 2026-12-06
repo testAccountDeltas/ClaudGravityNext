@@ -251,7 +251,12 @@ func (o *Orchestrator) execute(ctx context.Context, p *reqctx.Params, st *reqctx
 
 			var finalPayload []byte
 			if p.IsAntigravity {
-				finalPayload = warmup.WrapAntigravityPayload(attemptState.ResolvedModelName, st.GeminiBody, projectID, bump, antigravitySessionKey)
+				// Include the account email so each account gets its own
+				// sessionId bucket. Without this, all accounts handling the
+				// same conversation share one sessionId, which is impossible
+				// in real agy.exe (one instance = one account = one session).
+				acctSessionKey := antigravitySessionKey + ":" + attemptState.ActiveAccount.Email
+				finalPayload = warmup.WrapAntigravityPayload(attemptState.ResolvedModelName, st.GeminiBody, projectID, bump, acctSessionKey)
 			} else {
 				finalPayload = stripThoughtFieldsForPublicAPIModel(st.GeminiBody, attemptState.ResolvedModelName)
 			}
