@@ -204,7 +204,8 @@ func ConvertClaudeRequestToGemini(claudeJSON []byte, tenant config.TenantConfig,
 	tieringInput := tieringInputMap(req)
 	isCheckpoint := false
 	if reqClass == "auxiliary" {
-		isCheckpoint = tiering.HasAuxiliaryMarker(editrepair.ExtractSystemPromptText(claudeJSON))
+		isCheckpoint = tiering.HasAuxiliaryMarker(editrepair.ExtractSystemPromptText(claudeJSON)) ||
+			tiering.HasAuxiliaryMarker(tiering.ExtractMessagesText(claudeJSON))
 		tiering.SetAuxiliaryTitleMarker(tieringInput, isCheckpoint)
 	}
 	modelName, budget := tiering.ResolveTieringAndEffort(tieringInput, reqClass, agentKey)

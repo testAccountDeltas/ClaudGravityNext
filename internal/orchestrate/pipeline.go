@@ -37,6 +37,7 @@ import (
 
 	"claudgravity/internal/accounts"
 	"claudgravity/internal/accounts/tiering"
+	"claudgravity/internal/cascade"
 	"claudgravity/internal/logx"
 	"claudgravity/internal/ratelimit"
 	"claudgravity/internal/reqctx"
@@ -193,35 +194,7 @@ func (o *Orchestrator) execute(ctx context.Context, p *reqctx.Params, st *reqctx
 
 		var directURL string
 		if !p.IsAntigravity {
-			modelName := attemptState.ResolvedModelName
-			if modelName == "gemini-3.5-flash-lite" {
-				// tiering's sonnet/fable target is CloudCode/Antigravity-
-				// internal (bareOnly, see subtier.go) and the public
-				// Gemini Developer API doesn't recognize it the same
-				// way — remap to a plain public-API model, same as the
-				// retired gemini-3.8-flash aliases did before it.
-				modelName = "gemini-2.5-flash"
-				attemptState.ResolvedModelName = modelName
-			} else if strings.HasPrefix(modelName, "gemini-4-hydrogen") {
-				modelName = "gemini-4-hydrogen"
-				attemptState.ResolvedModelName = modelName
-			}
-			baseURL := p.Tenant.GoogleBaseURL
-			if baseURL == "" {
-				baseURL = "https://generativelanguage.googleapis.com"
-			}
-			if isStreaming {
-				directURL = fmt.Sprintf("%s/v1beta/models/%s:streamGenerateContent?alt=sse", baseURL, modelName)
-			} else {
-				directURL = fmt.Sprintf("%s/v1beta/models/%s:generateContent", baseURL, modelName)
-			}
-			if p.Tenant.GoogleAPIKey != "" {
-				if strings.Contains(directURL, "?") {
-					directURL += "&key=" + p.Tenant.GoogleAPIKey
-				} else {
-					directURL += "?key=" + p.Tenant.GoogleAPIKey
-				}
-			}
+			directURL = buildPublicAPIURL(p, attemptState, isStreaming)
 		}
 
 		antigravitySessionKey := sessionBucketKey(p)
@@ -232,9 +205,15 @@ func (o *Orchestrator) execute(ctx context.Context, p *reqctx.Params, st *reqctx
 			accountEmail = attemptState.ActiveAccount.Email
 		}
 		// Advanced once per outer attempt, not per inner host-fallback
-		// retry: a host swap isn't a new agentic step in the real
-		// client's own bookkeeping either.
-		cascadeState, subagentType := resolveCascadeContext(p, antigravitySessionKey, accountEmail, attemptState.BearerToken, attemptState.ResolvedModelName)
+		// retry. Skipped for a checkpoint call: its envelope carries no
+		// cascade/trajectory/labels at all (AUDIT_MITM_FLOWS_2026-12-06.md
+		// finding #5), so advancing cascade state would only pollute the
+		// aux bucket's step count and fire a pointless writeTrajectoryAcls.
+		var cascadeState cascade.Info
+		var subagentType string
+		if !p.IsCheckpoint {
+			cascadeState, subagentType = resolveCascadeContext(p, antigravitySessionKey, accountEmail, attemptState.BearerToken, attemptState.ResolvedModelName)
+		}
 		bumpsThisAttempt := 0
 		hostIdx := 0
 		locationGatePasses := 0

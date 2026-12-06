@@ -1,6 +1,9 @@
 package tiering
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestNormalizeModelID(t *testing.T) {
 	cases := map[string]string{
@@ -74,19 +77,39 @@ func TestCompactionWorkflowTier(t *testing.T) {
 }
 
 func TestClassifyRequestClass(t *testing.T) {
-	if got := ClassifyRequestClass("compaction", "x", 10, false, ""); got != "compaction" {
+	if got := ClassifyRequestClass("compaction", "x", 10, false, "", ""); got != "compaction" {
 		t.Errorf("explicit class must win, got %q", got)
 	}
-	if got := ClassifyRequestClass("", "claude-haiku-4-5", 32, false, "Generate a concise title"); got != "auxiliary" {
+	if got := ClassifyRequestClass("", "claude-haiku-4-5", 32, false, "Generate a concise title", ""); got != "auxiliary" {
 		t.Errorf("title request = %q", got)
 	}
-	if got := ClassifyRequestClass("", "claude-sonnet-4-5", 200, false, "Write a sentence-case title for this"); got != "auxiliary" {
+	if got := ClassifyRequestClass("", "claude-sonnet-4-5", 200, false, "Write a sentence-case title for this", ""); got != "auxiliary" {
 		t.Errorf("marker request = %q", got)
 	}
-	if got := ClassifyRequestClass("", "claude-sonnet-4-5", 200, true, "Generate a concise title"); got != "" {
+	if got := ClassifyRequestClass("", "claude-sonnet-4-5", 200, true, "Generate a concise title", ""); got != "" {
 		t.Errorf("tools present must not be auxiliary, got %q", got)
 	}
-	if got := ClassifyRequestClass("", "claude-sonnet-4-5", 8000, false, "You are a coding agent"); got != "" {
+	if got := ClassifyRequestClass("", "claude-sonnet-4-5", 8000, false, "You are a coding agent", ""); got != "" {
 		t.Errorf("normal request = %q", got)
+	}
+	// AUDIT_MITM_FLOWS_2026-12-06.md finding #1's third root cause: the
+	// marker can live in the messages array instead of system.
+	if got := ClassifyRequestClass("", "claude-haiku-4-5", 200, false, "", "Generate a concise title for this"); got != "auxiliary" {
+		t.Errorf("messages-only marker request = %q", got)
+	}
+}
+
+// TestExtractMessagesText proves the helper AUDIT_MITM_FLOWS_2026-12-06.md
+// finding #1's fix relies on: it finds marker text regardless of whether
+// a message's content is the old bare-string form or the content-block
+// array form, and ignores non-text blocks.
+func TestExtractMessagesText(t *testing.T) {
+	body := []byte(`{"messages":[
+		{"role":"user","content":"plain string content"},
+		{"role":"user","content":[{"type":"text","text":"block form content"},{"type":"tool_result","tool_use_id":"t1"}]}
+	]}`)
+	got := ExtractMessagesText(body)
+	if !strings.Contains(got, "plain string content") || !strings.Contains(got, "block form content") {
+		t.Fatalf("expected both message texts extracted, got %q", got)
 	}
 }

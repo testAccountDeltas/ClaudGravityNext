@@ -294,6 +294,28 @@ func TestWrapAntigravityPayload_CheckpointEnvelopeOmitsLabelsAndMaxOutputTokens(
 	}
 }
 
+// TestWrapAntigravityPayload_CheckpointNormalizesSystemInstructionRole
+// catches a regression in the first version of the IsCheckpoint fix: the
+// snake_case request.system_instruction -> camelCase request.
+// systemInstruction rename (translate/system.go emits the snake_case
+// form) used to happen AFTER the IsCheckpoint branch's early return, so
+// every real checkpoint call went out with the wrong key name and no
+// role at all. The rename must run before that branch.
+func TestWrapAntigravityPayload_CheckpointNormalizesSystemInstructionRole(t *testing.T) {
+	payload := []byte(`{"contents":[{"role":"user","parts":[{"text":"hi"}]}],"system_instruction":{"parts":[{"text":"You are a conversation title generator."}]}}`)
+	wrapped := WrapAntigravityPayload("gemini-3.5-flash-lite", payload, "", 0, "", WrapOptions{IsCheckpoint: true})
+
+	if gjson.GetBytes(wrapped, "request.system_instruction").Exists() {
+		t.Fatal("the snake_case key must not survive on a checkpoint call")
+	}
+	if got := gjson.GetBytes(wrapped, "request.systemInstruction.role").String(); got != "user" {
+		t.Fatalf("request.systemInstruction.role = %q, want user", got)
+	}
+	if got := gjson.GetBytes(wrapped, "request.systemInstruction.parts.0.text").String(); got != "You are a conversation title generator." {
+		t.Fatalf("systemInstruction text lost: %q", got)
+	}
+}
+
 // TestWrapWebSearchPayload_OmitsRequestIdSessionIdAndLabels proves the
 // web_search envelope matches the real client's deliberately minimal
 // shape (AUDIT_MITM_FLOWS_2026-12-06.md finding #3): no requestId, no

@@ -147,6 +147,26 @@ func WrapAntigravityPayload(modelName string, payload []byte, projectID string, 
 	template, _ = sjson.Set(template, "requestType", requestType)
 	template, _ = sjson.SetRaw(template, "request", requestRaw)
 
+	// The Antigravity client's protobuf-JSON is camelCase throughout; the
+	// gateway's internal Gemini body spells this one key in snake_case
+	// (translate/system.go). systemInstruction.role is "user" on every
+	// real call, including checkpoint ones (confirmed against a live
+	// traffic capture across four unrelated model families — gemini-4-
+	// hydrogen, gemini-3.5-flash-lite, claude-opus-5-5 —
+	// AUDIT_ACCOUNT_BANS_FULL_2026-12-06.md) — normalized here, BEFORE
+	// the IsCheckpoint branch below returns early, so a checkpoint call
+	// gets it too. A previous version of this fix only normalized AFTER
+	// that early return, so every real checkpoint request went out with
+	// the wrong key name and no role at all.
+	if si := gjson.Get(template, "request.system_instruction"); si.Exists() && !gjson.Get(template, "request.systemInstruction").Exists() {
+		raw := si.Raw
+		template, _ = sjson.Delete(template, "request.system_instruction")
+		template, _ = sjson.SetRaw(template, "request.systemInstruction", raw)
+	}
+	if gjson.Get(template, "request.systemInstruction").Exists() {
+		template, _ = sjson.Set(template, "request.systemInstruction.role", "user")
+	}
+
 	// labels: metadata-only block attached to every real generateContent
 	// call EXCEPT a checkpoint (title/summary) call, which the real
 	// client sends with no request.labels at all (AUDIT_MITM_FLOWS_2026-
@@ -162,9 +182,6 @@ func WrapAntigravityPayload(modelName string, payload []byte, projectID string, 
 	// cascade.Info.ExecutionID.
 	if opts.IsCheckpoint {
 		template, _ = sjson.Set(template, "request.sessionId", sessionID)
-		if gjson.Get(template, "request.systemInstruction").Exists() {
-			template, _ = sjson.Set(template, "request.systemInstruction.role", "user")
-		}
 		// The real client's checkpoint call carries only thinkingConfig —
 		// no maxOutputTokens at all (same finding as above).
 		template, _ = sjson.Delete(template, "request.generationConfig.maxOutputTokens")
@@ -193,25 +210,6 @@ func WrapAntigravityPayload(modelName string, payload []byte, projectID string, 
 		template, _ = sjson.Set(template, "request.labels.parent_cascade_id", casc.RootCascadeID)
 		template, _ = sjson.Set(template, "request.labels.subagent_type", opts.SubagentType)
 	}
-	// The Antigravity client's protobuf-JSON is camelCase throughout; the
-	// gateway's internal Gemini body spells this one key in snake_case.
-	// systemInstruction.role is "user" on every real call (confirmed
-	// against a live traffic capture across four unrelated model
-	// families — gemini-4-hydrogen, gemini-3.5-flash-lite, claude-opus-
-	// 5-5 — AUDIT_ACCOUNT_BANS_FULL_2026-12-06.md); a previous "REST spec
-	// doesn't require it" assumption was never confirmed and is now
-	// directly contradicted. Set only here (the Antigravity envelope),
-	// not in translate/system.go, so the public (non-Antigravity) Gemini
-	// Developer API path — unconfirmed either way — is unaffected.
-	if si := gjson.Get(template, "request.system_instruction"); si.Exists() && !gjson.Get(template, "request.systemInstruction").Exists() {
-		raw := si.Raw
-		template, _ = sjson.Delete(template, "request.system_instruction")
-		template, _ = sjson.SetRaw(template, "request.systemInstruction", raw)
-	}
-	if gjson.Get(template, "request.systemInstruction").Exists() {
-		template, _ = sjson.Set(template, "request.systemInstruction.role", "user")
-	}
-
 	template, _ = sjson.Set(template, "request.sessionId", sessionID)
 
 	return []byte(template)

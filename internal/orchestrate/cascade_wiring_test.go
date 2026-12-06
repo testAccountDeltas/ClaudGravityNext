@@ -1,9 +1,12 @@
 package orchestrate
 
 import (
+	"net/http"
 	"testing"
 
 	"claudgravity/internal/reqctx"
+
+	"github.com/tidwall/gjson"
 )
 
 // TestResolveCascadeContext_AuxiliaryGetsOwnSelfRootedCascade proves the
@@ -71,5 +74,39 @@ func TestIsFreshUserTurn(t *testing.T) {
 		if got := isFreshUserTurn([]byte(tc.body)); got != tc.want {
 			t.Errorf("%s: isFreshUserTurn = %v, want %v", tc.name, got, tc.want)
 		}
+	}
+}
+
+// TestExecute_CheckpointRequestSkipsCascadeAndSendsMinimalEnvelope proves
+// AUDIT_MITM_FLOWS_2026-12-06.md finding #5's second part: a title/
+// summary (checkpoint) call's actual wire body has no request.labels at
+// all (resolveCascadeContext is skipped entirely for it — pipeline.go),
+// requestType "checkpoint", and systemInstruction.role normalized to
+// "user" despite translate/system.go emitting the snake_case key.
+func TestExecute_CheckpointRequestSkipsCascadeAndSendsMinimalEnvelope(t *testing.T) {
+	claudeReq := `{"model":"claude-haiku-4-5","max_tokens":48,` +
+		`"system":"You are a conversation title generator.",` +
+		`"messages":[{"role":"user","content":"hi"}]}`
+	r := runExec(t, execOpts{nAcc: 1, claude: claudeReq, reqClass: "auxiliary", up: func(int, *http.Request, string) (*http.Response, error) {
+		return goodResp()
+	}})
+	if !r.ok || r.status != 200 {
+		t.Fatalf("ok=%v status=%d err=%v body=%s", r.ok, r.status, r.err, r.body)
+	}
+	if len(r.bodies) == 0 {
+		t.Fatal("no request body captured")
+	}
+	wire := r.bodies[0]
+	if gjson.Get(wire, "requestType").String() != "checkpoint" {
+		t.Fatalf("requestType = %q, want checkpoint, body=%s", gjson.Get(wire, "requestType").String(), wire)
+	}
+	if gjson.Get(wire, "request.labels").Exists() {
+		t.Fatalf("a checkpoint call must not carry request.labels, body=%s", wire)
+	}
+	if gjson.Get(wire, "request.system_instruction").Exists() {
+		t.Fatalf("the snake_case key must not survive, body=%s", wire)
+	}
+	if got := gjson.Get(wire, "request.systemInstruction.role").String(); got != "user" {
+		t.Fatalf("systemInstruction.role = %q, want user, body=%s", got, wire)
 	}
 }

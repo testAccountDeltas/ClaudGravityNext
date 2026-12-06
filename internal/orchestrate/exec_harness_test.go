@@ -40,6 +40,9 @@ type execOpts struct {
 	suppressTools bool
 	// tenant tweaks the tenant before translation.
 	tenant func(*config.TenantConfig)
+	// reqClass is passed through to ConvertClaudeRequestToGemini/Params —
+	// "" (the default) matches every prior test's behavior unchanged.
+	reqClass string
 }
 
 type execRes struct {
@@ -115,14 +118,15 @@ func runExec(t *testing.T, o execOpts) execRes {
 	if o.tenant != nil {
 		o.tenant(&tenant)
 	}
-	tr, err := translate.ConvertClaudeRequestToGemini([]byte(o.claude), tenant, "", "main", sess, "", !o.direct)
+	tr, err := translate.ConvertClaudeRequestToGemini([]byte(o.claude), tenant, o.reqClass, "main", sess, "", !o.direct)
 	if err != nil {
 		t.Fatal(err)
 	}
 	p := &reqctx.Params{RID: 960, SessionID: sess, ConvAnchor: "anc-" + t.Name(), Tenant: tenant,
 		ServerCfg: config.ServerConfig{PanicTimeoutSeconds: o.panic, TTFTTimeoutSeconds: o.ttft, ReadTimeoutSeconds: 5, MaxStreamDurationSeconds: 10},
 		ModelName: "claude-sonnet-4-5", IsStreaming: o.streaming, IsAntigravity: !o.direct, PrefillText: tr.PrefillText, SuppressToolCalls: o.suppressTools,
-		SyntheticReasonTools: tr.SyntheticReasonTools, ReverseToolNameMap: tr.ReverseToolNameMap, RawClaudeBody: []byte(o.claude)}
+		SyntheticReasonTools: tr.SyntheticReasonTools, ReverseToolNameMap: tr.ReverseToolNameMap, RawClaudeBody: []byte(o.claude),
+		AgentType: o.reqClass, IsCheckpoint: tr.IsCheckpoint}
 	st := &reqctx.State{StartedAt: time.Now(), ResolvedModelName: tr.ResolvedModel, GeminiBody: tr.GeminiBody, EstInputTokens: tr.EstimatedInputTokens}
 	rec := httptest.NewRecorder()
 	res.ok, res.status, res.err = (&Orchestrator{}).Execute(o.ctx, p, st, rec)

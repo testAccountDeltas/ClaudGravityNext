@@ -6,6 +6,7 @@
 package orchestrate
 
 import (
+	"fmt"
 	"strings"
 
 	"claudgravity/internal/accounts"
@@ -127,6 +128,44 @@ func isFreshUserTurn(rawClaudeBody []byte) bool {
 		}
 	}
 	return !sawBlock
+}
+
+// buildPublicAPIURL builds the public (non-Antigravity) Gemini Developer
+// API URL for this attempt, remapping tiering's internal-only model
+// aliases (bareOnly gemini-3.5-flash-lite, any gemini-4-hydrogen
+// sub-tier) to names that API actually recognizes, and appending the
+// tenant's plain API key if configured.
+func buildPublicAPIURL(p *reqctx.Params, attemptState *reqctx.State, isStreaming bool) string {
+	modelName := attemptState.ResolvedModelName
+	if modelName == "gemini-3.5-flash-lite" {
+		// tiering's sonnet/fable target is CloudCode/Antigravity-internal
+		// (bareOnly, see subtier.go) and the public Gemini Developer API
+		// doesn't recognize it the same way — remap to a plain public-API
+		// model, same as the retired gemini-3.8-flash aliases did before it.
+		modelName = "gemini-2.5-flash"
+		attemptState.ResolvedModelName = modelName
+	} else if strings.HasPrefix(modelName, "gemini-4-hydrogen") {
+		modelName = "gemini-4-hydrogen"
+		attemptState.ResolvedModelName = modelName
+	}
+	baseURL := p.Tenant.GoogleBaseURL
+	if baseURL == "" {
+		baseURL = "https://generativelanguage.googleapis.com"
+	}
+	var directURL string
+	if isStreaming {
+		directURL = fmt.Sprintf("%s/v1beta/models/%s:streamGenerateContent?alt=sse", baseURL, modelName)
+	} else {
+		directURL = fmt.Sprintf("%s/v1beta/models/%s:generateContent", baseURL, modelName)
+	}
+	if p.Tenant.GoogleAPIKey != "" {
+		if strings.Contains(directURL, "?") {
+			directURL += "&key=" + p.Tenant.GoogleAPIKey
+		} else {
+			directURL += "?key=" + p.Tenant.GoogleAPIKey
+		}
+	}
+	return directURL
 }
 
 // catalogModelEnum looks up modelName's real MODEL_PLACEHOLDER_* string

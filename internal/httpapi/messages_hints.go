@@ -33,7 +33,7 @@ func classifyReqClass(r *http.Request, reqClass string, body []byte) string {
 	tools := gjson.GetBytes(body, "tools")
 	hasTools := tools.IsArray() && len(tools.Array()) > 0
 	return tiering.ClassifyRequestClass("", gjson.GetBytes(body, "model").String(),
-		gjson.GetBytes(body, "max_tokens").Int(), hasTools, editrepair.ExtractSystemPromptText(body))
+		gjson.GetBytes(body, "max_tokens").Int(), hasTools, editrepair.ExtractSystemPromptText(body), tiering.ExtractMessagesText(body))
 }
 
 // ignoredRequestFields are accepted-and-ignored: no Gemini equivalent, and
