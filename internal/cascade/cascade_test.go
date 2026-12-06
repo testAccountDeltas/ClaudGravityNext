@@ -1,10 +1,20 @@
 package cascade
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/google/uuid"
+)
 
 func TestAdvance_StableIdentityAcrossCalls(t *testing.T) {
-	a := Advance("conv-1", "conv-1")
-	b := Advance("conv-1", "conv-1")
+	// A fresh key per run: Advance's state is a process-lifetime global
+	// map (matching internal/accounts/selector.go's own affinity LRU), so
+	// a literal key here would collide with itself across `go test
+	// -count=2`'s repeated run of this same test in one process, carrying
+	// over the previous run's step/IsNewTrajectory state.
+	key := "conv-" + uuid.NewString()
+	a := Advance(key, key)
+	b := Advance(key, key)
 	if a.CascadeID != b.CascadeID || a.TrajectoryID != b.TrajectoryID {
 		t.Fatalf("same key must reuse the same cascade/trajectory id, got %+v then %+v", a, b)
 	}
