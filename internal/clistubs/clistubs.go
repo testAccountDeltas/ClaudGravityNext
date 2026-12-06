@@ -276,7 +276,8 @@ func RegisterHandlers(mux *http.ServeMux, middlewares ...func(http.Handler) http
 	handle("/api/organizations/{id}/claude_code/onboarding", handleOnboarding)
 	handle("/api/organizations/{id}/claude_code/onboarding/", handleOnboarding)
 	handle("/api/organizations/{id}/reset_rate_limits", handleResetRateLimits)
-	handle("/api/oauth/usage", handleUsage)
+	// /api/oauth/usage is mounted by cmd/gateway via httpapi.HandleOAuthUsage
+	// so it can read real per-account quota buckets instead of a static stub.
 	// GAP-CS-02: neither path was registered anywhere — CLI's own
 	// model-access permission check 404'd. mitm.HandleBootstrapSpoof
 	// already exists (ported for the MITM-intercepted path) but was

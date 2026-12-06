@@ -74,25 +74,6 @@ func TestMiddlewaresWrapEveryStubInOrder(t *testing.T) {
 	}
 }
 
-func TestUsageStubShape(t *testing.T) {
-	mux := http.NewServeMux()
-	RegisterHandlers(mux)
-	rec := httptest.NewRecorder()
-	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/oauth/usage", nil))
-	var got map[string]interface{}
-	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
-		t.Fatal(err)
-	}
-	for _, k := range []string{"five_hour", "seven_day", "limits", "extra_usage", "spend"} {
-		if _, ok := got[k]; !ok {
-			t.Errorf("usage lacks %q", k)
-		}
-	}
-	if limits, _ := got["limits"].([]interface{}); len(limits) != 4 {
-		t.Fatalf("limits = %v", got["limits"])
-	}
-}
-
 func TestDomainInfoEchoesTheDomainAndAllowsFetching(t *testing.T) {
 	mux := http.NewServeMux()
 	RegisterHandlers(mux)

@@ -334,3 +334,18 @@ func ApplyHeaders(header http.Header, acc *accounts.Record, modelName string) {
 		setSplitTokenRateLimitHeaders(header, tokLimit, 1-standardFrac, time.Unix(standardReset, 0))
 	}
 }
+
+// PickFiveHourAndWeekly exports pickFiveHourAndWeekly for /api/oauth/usage.
+func PickFiveHourAndWeekly(acc *accounts.Record, modelName string) (fiveHour, weekly *accounts.QuotaBucket) {
+	return pickFiveHourAndWeekly(acc, modelName)
+}
+
+// BucketFraction exports bucketFraction for /api/oauth/usage.
+func BucketFraction(b *accounts.QuotaBucket) float64 {
+	return bucketFraction(b)
+}
+
+// BucketResetSec exports bucketResetSec for /api/oauth/usage.
+func BucketResetSec(b *accounts.QuotaBucket, fallback time.Duration) int64 {
+	return bucketResetSec(b, fallback)
+}

@@ -182,6 +182,7 @@ func main() {
 	// routes; dashboard routes are excluded to prevent wildcard CORS on sensitive endpoints.
 	router := httpapi.NewRouter(cfgMgr)
 	clistubs.RegisterHandlers(topMux, httpapi.CommonAPIMiddleware)
+	topMux.Handle("/api/oauth/usage", httpapi.CommonAPIMiddleware(httpapi.HandleOAuthUsage(cfgMgr)))
 	topMux.Handle("/v1/", router)
 	topMux.Handle("/count_tokens", router)
 	topMux.Handle("/count_tokens/", router)
@@ -203,6 +204,7 @@ func main() {
 	// API calls reach the real servers instead of hitting dashboard Basic Auth.
 	interceptedMux := http.NewServeMux()
 	clistubs.RegisterHandlers(interceptedMux, httpapi.CommonAPIMiddleware)
+	interceptedMux.Handle("/api/oauth/usage", httpapi.CommonAPIMiddleware(httpapi.HandleOAuthUsage(cfgMgr)))
 	interceptedMux.Handle("/v1/", router)
 	interceptedMux.Handle("/count_tokens", router)
 	interceptedMux.Handle("/count_tokens/", router)
