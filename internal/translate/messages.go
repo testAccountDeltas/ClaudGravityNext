@@ -95,7 +95,7 @@ func translateMessages(out string, root gjson.Result, tn toolNameInfo, isAntigra
 						partsJSON = append(partsJSON, convertServerToolUseBlock(p)...)
 					}
 				case "tool_result":
-					partsJSON = append(partsJSON, convertToolResultBlock(p, role, toolIDToName, tn, root)...)
+					partsJSON = append(partsJSON, convertToolResultBlock(p, role, toolIDToName, tn, root, isAntigravity)...)
 				case "web_search_tool_result":
 					if role != "assistant" { // see server_tool_use above
 						partsJSON = append(partsJSON, convertWebSearchToolResultBlock(p)...)

@@ -60,7 +60,7 @@ func TestCovIsUnsupportedServerTool(t *testing.T) {
 func TestCovConvertToolResultBlockPaths(t *testing.T) {
 	tn := covTN("Read")
 	run := func(block, role string, ids map[string]string, tn toolNameInfo) []string {
-		return convertToolResultBlock(gjson.Parse(block), role, ids, tn, gjson.Result{})
+		return convertToolResultBlock(gjson.Parse(block), role, ids, tn, gjson.Result{}, true)
 	}
 	ids := map[string]string{"t1": "Read"}
 
@@ -99,7 +99,7 @@ func TestCovConvertToolResultBlockPaths(t *testing.T) {
 	if res != `a5true{"k":"v"}`+"\n[tool: Z]\n[Search result: S]" {
 		t.Fatalf("array flatten = %q", res)
 	}
-	if gjson.Get(got[0], "functionResponse.id").String() != "t1" || gjson.Get(got[0], "functionResponse.name").String() != "Read" {
+	if gjson.Get(got[0], "functionResponse.id").String() != googleToolCallID("t1") || gjson.Get(got[0], "functionResponse.name").String() != "Read" {
 		t.Fatalf("id/name wrong: %s", got[0])
 	}
 

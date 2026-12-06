@@ -45,9 +45,9 @@ func TestToolResultPreviewsAreValidUTF8(t *testing.T) {
 	// 499 ASCII bytes then 2-byte runes: the 500-byte cut lands mid-rune.
 	long := strings.Repeat("a", 499) + strings.Repeat("я", 50)
 	block := gjson.Parse(`{"type":"tool_result","tool_use_id":"nope","content":` + jsonString(long) + `}`)
-	check("orphan", convertToolResultBlock(block, "user", map[string]string{}, tn, gjson.Result{}))
+	check("orphan", convertToolResultBlock(block, "user", map[string]string{}, tn, gjson.Result{}, true))
 	// 199 ASCII bytes then 3-byte runes for the 200-byte preview of an undeclared tool.
 	long = strings.Repeat("a", 199) + strings.Repeat("字", 50)
 	block = gjson.Parse(`{"type":"tool_result","tool_use_id":"u1","content":` + jsonString(long) + `}`)
-	check("undeclared", convertToolResultBlock(block, "user", map[string]string{"u1": "Gone"}, tn, gjson.Result{}))
+	check("undeclared", convertToolResultBlock(block, "user", map[string]string{"u1": "Gone"}, tn, gjson.Result{}, true))
 }

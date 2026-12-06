@@ -320,11 +320,45 @@ func TestConvertToolUseBlock_UsesDisambiguatedName(t *testing.T) {
 	}
 }
 
+// TestToolCallIDs_HiddenFromGoogleButStillPaired proves the
+// AUDIT_ACCOUNT_BANS_FULL_2026-12-06.md fix: on the Antigravity wire, a
+// tool_use's functionCall.id and its paired tool_result's
+// functionResponse.id never carry the literal "toolu_" prefix (a live
+// capture confirmed it otherwise goes straight to Google on every
+// multi-turn tool call), but the two still match each other exactly,
+// since Gemini pairs a functionResponse to its functionCall by id.
+func TestToolCallIDs_HiddenFromGoogleButStillPaired(t *testing.T) {
+	tn := toolNameInfo{effectiveToolNames: map[string]bool{"Read": true}, disambiguatedToolName: map[string]string{}}
+
+	callBlock := gjson.Parse(mustJSON(t, `{"type":"tool_use","id":"toolu_Read_abc123_1","name":"Read","input":{}}`))
+	callParts := convertToolUseBlock(callBlock, "assistant", tn, true)
+	callWireID := gjson.Get(callParts[0], "functionCall.id").String()
+	if callWireID == "" || strings.Contains(callWireID, "toolu_") {
+		t.Fatalf("functionCall.id must not carry the Anthropic toolu_ prefix on the wire, got %q", callWireID)
+	}
+
+	resultBlock := gjson.Parse(mustJSON(t, `{"type":"tool_result","tool_use_id":"toolu_Read_abc123_1","content":"ok"}`))
+	resultParts := convertToolResultBlock(resultBlock, "user", map[string]string{"toolu_Read_abc123_1": "Read"}, tn, gjson.Result{}, true)
+	resultWireID := gjson.Get(resultParts[0], "functionResponse.id").String()
+
+	if resultWireID != callWireID {
+		t.Fatalf("functionResponse.id (%q) must match the paired functionCall.id (%q)", resultWireID, callWireID)
+	}
+
+	// The public (non-Antigravity) Gemini Developer API path is
+	// unconfirmed either way and is left untouched: the raw toolu_ id
+	// still passes through when isAntigravity is false.
+	publicParts := convertToolUseBlock(callBlock, "assistant", tn, false)
+	if gjson.Get(publicParts[0], "functionCall.id").String() != "toolu_Read_abc123_1" {
+		t.Fatalf("non-Antigravity path must keep the raw tool_use id, got %v", publicParts)
+	}
+}
+
 // --- toolresult.go ---
 
 func TestConvertToolResultBlock_RoleInversionDegradesToText(t *testing.T) {
 	block := gjson.Parse(mustJSON(t, `{"type":"tool_result","tool_use_id":"toolu_1","content":"ok"}`))
-	parts := convertToolResultBlock(block, "assistant", map[string]string{"toolu_1": "Read"}, toolNameInfo{effectiveToolNames: map[string]bool{"Read": true}}, gjson.Result{})
+	parts := convertToolResultBlock(block, "assistant", map[string]string{"toolu_1": "Read"}, toolNameInfo{effectiveToolNames: map[string]bool{"Read": true}}, gjson.Result{}, true)
 	if len(parts) != 1 || gjson.Get(parts[0], "functionResponse").Exists() {
 		t.Fatalf("a tool_result in an assistant turn must never become a functionResponse, got %v", parts)
 	}
@@ -340,7 +374,7 @@ func TestConvertToolResultBlock_OrphanResultDegradesToText(t *testing.T) {
 		disambiguatedToolName: map[string]string{},
 	}
 	block := gjson.Parse(mustJSON(t, `{"type":"tool_result","tool_use_id":"`+id+`","content":"file contents"}`))
-	parts := convertToolResultBlock(block, "user", map[string]string{}, tn, gjson.Result{})
+	parts := convertToolResultBlock(block, "user", map[string]string{}, tn, gjson.Result{}, true)
 	if gjson.Get(parts[0], "functionResponse").Exists() {
 		t.Fatalf("orphan tool_result without matching tool_use must not become a functionResponse, got %v", parts)
 	}
@@ -352,7 +386,7 @@ func TestConvertToolResultBlock_OrphanResultDegradesToText(t *testing.T) {
 func TestConvertToolResultBlock_BareStringArrayElementsConcatenated(t *testing.T) {
 	block := gjson.Parse(mustJSON(t, `{"type":"tool_result","tool_use_id":"toolu_1","content":["line one\n","line two\n"]}`))
 	tn := toolNameInfo{effectiveToolNames: map[string]bool{"Read": true}, disambiguatedToolName: map[string]string{}}
-	parts := convertToolResultBlock(block, "user", map[string]string{"toolu_1": "Read"}, tn, gjson.Result{})
+	parts := convertToolResultBlock(block, "user", map[string]string{"toolu_1": "Read"}, tn, gjson.Result{}, true)
 	result := gjson.Get(parts[0], "functionResponse.response.result").String()
 	if result != "line one\nline two\n" {
 		t.Fatalf("expected both bare-string array elements concatenated, got %q", result)
@@ -362,7 +396,7 @@ func TestConvertToolResultBlock_BareStringArrayElementsConcatenated(t *testing.T
 func TestConvertToolResultBlock_IsErrorUsesErrorField(t *testing.T) {
 	block := gjson.Parse(mustJSON(t, `{"type":"tool_result","tool_use_id":"toolu_1","content":"boom","is_error":true}`))
 	tn := toolNameInfo{effectiveToolNames: map[string]bool{"Bash": true}, disambiguatedToolName: map[string]string{}}
-	parts := convertToolResultBlock(block, "user", map[string]string{"toolu_1": "Bash"}, tn, gjson.Result{})
+	parts := convertToolResultBlock(block, "user", map[string]string{"toolu_1": "Bash"}, tn, gjson.Result{}, true)
 	if gjson.Get(parts[0], "functionResponse.response.error").String() != "boom" {
 		t.Fatalf("expected is_error:true to use the 'error' response field, got %v", parts)
 	}
@@ -371,7 +405,7 @@ func TestConvertToolResultBlock_IsErrorUsesErrorField(t *testing.T) {
 func TestConvertToolResultBlock_UndeclaredToolDegradesToText(t *testing.T) {
 	block := gjson.Parse(mustJSON(t, `{"type":"tool_result","tool_use_id":"toolu_1","content":"result text"}`))
 	tn := toolNameInfo{effectiveToolNames: map[string]bool{}, disambiguatedToolName: map[string]string{}}
-	parts := convertToolResultBlock(block, "user", map[string]string{"toolu_1": "Grep"}, tn, gjson.Result{})
+	parts := convertToolResultBlock(block, "user", map[string]string{"toolu_1": "Grep"}, tn, gjson.Result{}, true)
 	if gjson.Get(parts[0], "functionResponse").Exists() {
 		t.Fatalf("a tool_result for a tool no longer declared must not become a functionResponse")
 	}
@@ -381,7 +415,7 @@ func TestConvertToolResultBlock_JSONResultIsRaw(t *testing.T) {
 	// GAP-V2-20: If tool result is valid JSON object/array, it should be serialized raw into response.result
 	block := gjson.Parse(mustJSON(t, `{"type":"tool_result","tool_use_id":"toolu_1","content":"{\"status\":\"success\",\"code\":200}"}`))
 	tn := toolNameInfo{effectiveToolNames: map[string]bool{"Bash": true}, disambiguatedToolName: map[string]string{}}
-	parts := convertToolResultBlock(block, "user", map[string]string{"toolu_1": "Bash"}, tn, gjson.Result{})
+	parts := convertToolResultBlock(block, "user", map[string]string{"toolu_1": "Bash"}, tn, gjson.Result{}, true)
 	resObj := gjson.Get(parts[0], "functionResponse.response.result")
 	if !resObj.IsObject() || resObj.Get("code").Int() != 200 {
 		t.Fatalf("expected raw JSON object in functionResponse.response.result, got %v", parts)

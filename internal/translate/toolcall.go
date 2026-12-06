@@ -4,12 +4,34 @@
 package translate
 
 import (
+	"fmt"
+	"hash/fnv"
+
 	"github.com/tidwall/gjson"
 	"github.com/tidwall/sjson"
 
 	"claudgravity/internal/toolargs"
 	"claudgravity/internal/toolsig"
 )
+
+// googleToolCallID derives a neutral, non-Anthropic-branded id for
+// Gemini's functionCall.id/functionResponse.id from the client-visible
+// Anthropic tool_use.id. A live traffic capture confirmed the literal
+// "toolu_..." string otherwise goes straight to Google on every
+// multi-turn tool-calling request (AUDIT_ACCOUNT_BANS_FULL_2026-12-06.md)
+// — a far more legible fingerprint than any network-level signal. The
+// hash is deterministic, so a functionCall and its paired
+// functionResponse (both built from the SAME tool_use.id) still carry
+// matching ids on the wire; the client itself never sees this value, only
+// the real toolu_ id in its own tool_use/tool_result blocks.
+func googleToolCallID(toolUseID string) string {
+	if toolUseID == "" {
+		return ""
+	}
+	h := fnv.New64a()
+	_, _ = h.Write([]byte(toolUseID))
+	return fmt.Sprintf("call_%x", h.Sum64())
+}
 
 // convertToolUseBlock converts one "tool_use" content block into a
 // single Gemini part — a functionCall, or a degraded text summary when
@@ -132,7 +154,11 @@ func convertToolUseBlock(p gjson.Result, role string, tn toolNameInfo, isAntigra
 	}
 	part, _ = sjson.Set(part, "functionCall.name", callFnName)
 	if callID != "" {
-		part, _ = sjson.Set(part, "functionCall.id", callID)
+		wireID := callID
+		if isAntigravity {
+			wireID = googleToolCallID(callID)
+		}
+		part, _ = sjson.Set(part, "functionCall.id", wireID)
 	}
 	part, _ = sjson.SetRaw(part, "functionCall.args", argsRaw)
 	return []string{part}

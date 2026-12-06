@@ -16,7 +16,7 @@ import (
 // carried (returned separately — sealFunctionResponseTurn moves these
 // into a following plain-user turn, since Gemini's real FunctionResponse
 // message has no "parts" field).
-func convertToolResultBlock(p gjson.Result, role string, toolIDToName map[string]string, tn toolNameInfo, root gjson.Result) []string {
+func convertToolResultBlock(p gjson.Result, role string, toolIDToName map[string]string, tn toolNameInfo, root gjson.Result, isAntigravity bool) []string {
 	if role != "user" {
 		// Anthropic's spec only puts tool_result in a USER turn; a
 		// malformed/replayed tool_result inside an ASSISTANT message
@@ -140,7 +140,15 @@ func convertToolResultBlock(p gjson.Result, role string, toolIDToName map[string
 	}
 	part, _ = sjson.Set(part, "functionResponse.name", responseFnName)
 	if toolUseID != "" {
-		part, _ = sjson.Set(part, "functionResponse.id", toolUseID)
+		wireID := toolUseID
+		if isAntigravity {
+			// Same neutral-id transform as functionCall.id (toolcall.go) —
+			// the two must match exactly since they're derived from the
+			// SAME tool_use.id, or Gemini can no longer pair this
+			// functionResponse with its functionCall.
+			wireID = googleToolCallID(toolUseID)
+		}
+		part, _ = sjson.Set(part, "functionResponse.id", wireID)
 	}
 	// GAP-TL-11: is_error:true with no output text set
 	// functionResponse.response.error to "" — the model reads an empty
