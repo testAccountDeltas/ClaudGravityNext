@@ -41,7 +41,7 @@ func allScenarios() []scenario {
 func main() {
 	url := flag.String("url", "http://localhost:8901", "gateway base URL")
 	key := flag.String("key", os.Getenv("LIVECHECK_KEY"), "tenant API key (or LIVECHECK_KEY)")
-	model := flag.String("model", "gemini-3.8-flash", "model id to request")
+	model := flag.String("model", "gemini-3.5-flash-lite", "model id to request")
 	only := flag.String("only", "", "comma-separated substrings; run matching scenarios only")
 	retries := flag.Int("retries", 2, "extra attempts per scenario before it counts as failed")
 	timeout := flag.Duration("timeout", 3*time.Minute, "per-request HTTP timeout")
