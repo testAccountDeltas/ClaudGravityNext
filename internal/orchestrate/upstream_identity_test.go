@@ -53,12 +53,12 @@ func TestUpstreamIdentity_GenerationCallLooksLikeTheAntigravityClient(t *testing
 			!strings.HasPrefix(gjson.Get(body, "requestId").String(), "agent/") || gjson.Get(body, "request.sessionId").String() == "" {
 			t.Errorf("stream=%v: the Antigravity envelope is incomplete: %.200s", streaming, body)
 		}
-		// requestType must be ABSENT (not "agent"): the real Antigravity IDE
-		// client omits it on this path, and sending "agent" was found to
-		// make Google bucket the request into a detail-free 429
-		// RESOURCE_EXHAUSTED even with quota available.
-		if gjson.Get(body, "requestType").Exists() {
-			t.Errorf("stream=%v: requestType must be omitted, got %q", streaming, gjson.Get(body, "requestType").String())
+		// requestType must be "agent": a live traffic capture of the real
+		// agy.exe client (docs/22 in the agyCli reference) confirmed it is
+		// always sent on this path, overriding an earlier, unconfirmed
+		// report that this field caused false 429s.
+		if gjson.Get(body, "requestType").String() != "agent" {
+			t.Errorf("stream=%v: requestType must be \"agent\", got %q", streaming, gjson.Get(body, "requestType").String())
 		}
 	}
 }

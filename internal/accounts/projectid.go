@@ -110,7 +110,11 @@ func persistAccountFields(filePath, projectID string, probed bool) {
 // loadCodeAssist, onboarding it (onboardUser, polling for completion) if
 // loadCodeAssist reports none yet.
 func discoverAntigravityProjectID(ctx context.Context, accessToken string) (string, error) {
-	loadBody := []byte(`{"metadata":{"ideType":"ANTIGRAVITY","platform":"PLATFORM_UNSPECIFIED","pluginType":"GEMINI"}}`)
+	// The real agy.exe client sends only ideType here (confirmed against a
+	// live traffic capture, docs/22 in the agyCli reference) — the extra
+	// platform/pluginType fields were a guess from a different third-party
+	// relay's behavior, not from the real client.
+	loadBody := []byte(`{"metadata":{"ideType":"ANTIGRAVITY"}}`)
 	// Daily/sandbox hosts first, production last (see QuotaHosts).
 	var loadRespBytes []byte
 	var loadErr error
@@ -165,8 +169,10 @@ func discoverAntigravityProjectID(ctx context.Context, accessToken string) (stri
 // onboardAntigravityUser polls onboardUser until Google reports the
 // onboarding operation done, then extracts the newly-provisioned project id.
 func onboardAntigravityUser(ctx context.Context, accessToken, tierID, host string) (string, error) {
+	// Same metadata shape as loadCodeAssist above — platform/pluginType
+	// dropped to match it.
 	reqBody, _ := sjson.SetBytes(
-		[]byte(`{"metadata":{"ideType":"ANTIGRAVITY","platform":"PLATFORM_UNSPECIFIED","pluginType":"GEMINI"}}`),
+		[]byte(`{"metadata":{"ideType":"ANTIGRAVITY"}}`),
 		"tierId", tierID,
 	)
 

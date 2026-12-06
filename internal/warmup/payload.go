@@ -59,36 +59,64 @@ func WrapAntigravityPayload(modelName string, payload []byte, projectID string, 
 		pid = "aicode-consumers"
 	}
 
-	// requestType deliberately omitted: the real Antigravity IDE client
-	// omits it entirely on the agent/chat path (it only sets one for the
-	// image_gen/search buckets this gateway doesn't send through this
-	// function). An independent gateway doing the same Claude-Code-over-
-	// Antigravity translation (9router) found that sending
-	// requestType:"agent" here makes Google bucket the request and return
-	// a detail-free 429 RESOURCE_EXHAUSTED even with quota available —
-	// and matching the real client's omission is also one less fingerprint
-	// mismatch for the account-ban risk §6 of FEATURES_AND_STRUCTURE_V2.md
-	// already names. Forced tool_choice already has an independent
-	// enforcement path (the system-prompt text duplication in
-	// translate/system.go, §3.6) that does not depend on this field.
+	// requestType WAS deliberately omitted on an unconfirmed, second-hand
+	// report (a different gateway project claimed sending "agent" here
+	// triggered a false 429 RESOURCE_EXHAUSTED). A direct, first-party
+	// traffic capture of the real agy.exe 1.5.25 client (docs/22 in the
+	// agyCli reference) shows it unconditionally sends requestType:"agent"
+	// on this exact path — capturing the CLIENT's own request shape isn't
+	// affected by that capture having used a local stub backend (only
+	// backend-side ACCEPT/REJECT behavior would be). Matching the
+	// confirmed real client takes priority over the unconfirmed report;
+	// watch for 429 regressions after deploy and revert this one field if
+	// they reappear.
 	// Derive stable session ID early so it can be reused for both
 	// request.sessionId and the conversation-segment of requestId.
 	sessionID := sessionkey.GenerateStableSessionID(payload, generation, fallbackSessionKey)
 	// requestId format matches the real agy.exe cascade format:
-	// "agent/<convo-seg>/<timestamp-ms>/<uuid>/1"
+	// "agent/<convo-seg>/<timestamp-ms>/<trajectory-id>/<step>"
 	// convo-seg is derived from the stable session key (a large signed integer
-	// rendered as a string); stripping the leading "-" keeps it URL-safe while
+	// rendered as a string); stripping any leading "-" keeps it URL-safe while
 	// remaining stable across all requests in the same conversation.
+	// trajectoryID is a fresh id per call: the real client appears to reuse one
+	// trajectory id across several steps of the same turn (step advances
+	// 1, 3, ... in the captured traffic) which would need per-conversation
+	// step-counter state this pure function doesn't have — generating a
+	// fresh one per call is a known, documented simplification, not a claim
+	// of exact step-sequence parity.
 	convoSeg := strings.TrimPrefix(sessionID, "-")
+	trajectoryID := uuid.NewString()
 	requestID := "agent/" + convoSeg + "/" +
 		strconv.FormatInt(time.Now().UnixMilli(), 10) + "/" +
-		uuid.NewString() + "/1"
+		trajectoryID + "/1"
 
-	template := `{"project":"","model":"","userAgent":"antigravity","requestId":"","request":{}}`
+	template := `{"project":"","model":"","userAgent":"antigravity","requestId":"","requestType":"agent","request":{}}`
 	template, _ = sjson.Set(template, "project", pid)
 	template, _ = sjson.Set(template, "model", modelName)
 	template, _ = sjson.Set(template, "requestId", requestID)
 	template, _ = sjson.SetRaw(template, "request", requestRaw)
+
+	// labels: metadata-only block attached to every real generateContent
+	// call (docs/22 in the agyCli reference). Best-effort approximation —
+	// model_enum should be a Google-internal MODEL_PLACEHOLDER_* enum we
+	// have no production mapping for, so the plain model name is sent
+	// instead; last_step_index/request_id assume a single-step turn (see
+	// the trajectoryID comment above); used_claude is always true because
+	// this gateway only ever receives Claude-shaped requests.
+	usedNonGemini := "true"
+	if strings.Contains(modelName, "gemini") {
+		usedNonGemini = "false"
+	}
+	template, _ = sjson.Set(template, "request.labels.cascade_id", convoSeg)
+	template, _ = sjson.Set(template, "request.labels.root_cascade_id", convoSeg)
+	template, _ = sjson.Set(template, "request.labels.trajectory_id", trajectoryID)
+	template, _ = sjson.Set(template, "request.labels.last_step_index", "0")
+	template, _ = sjson.Set(template, "request.labels.request_id", trajectoryID+"-0")
+	template, _ = sjson.Set(template, "request.labels.model_enum", modelName)
+	template, _ = sjson.Set(template, "request.labels.trajectory_source", "CORTEX_TRAJECTORY_SOURCE_CLI")
+	template, _ = sjson.Set(template, "request.labels.used_claude", "true")
+	template, _ = sjson.Set(template, "request.labels.used_claude_conservative", "false")
+	template, _ = sjson.Set(template, "request.labels.used_non_gemini_model", usedNonGemini)
 	// The Antigravity client's protobuf-JSON is camelCase throughout; the
 	// gateway's internal Gemini body spells this one key in snake_case.
 	if si := gjson.Get(template, "request.system_instruction"); si.Exists() && !gjson.Get(template, "request.systemInstruction").Exists() {

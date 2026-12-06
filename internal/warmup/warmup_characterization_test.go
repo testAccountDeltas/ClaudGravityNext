@@ -76,11 +76,20 @@ func TestWrapAntigravityPayload_StructureAndDefaults(t *testing.T) {
 	if v["userAgent"] != "antigravity" {
 		t.Fatalf("fixed envelope fields changed from v1: %+v", v)
 	}
-	// requestType must be absent, not "agent" — see payload.go's comment:
-	// the real client omits it, and "agent" was found to trigger a false
-	// 429 RESOURCE_EXHAUSTED bucket on Google's side.
-	if _, exists := v["requestType"]; exists {
-		t.Fatalf("requestType must be omitted, got %v", v["requestType"])
+	// requestType must be "agent" — see payload.go's comment: a live
+	// traffic capture of the real agy.exe client confirmed it always
+	// sends this field on the generation path.
+	if v["requestType"] != "agent" {
+		t.Fatalf("requestType must be \"agent\", got %v", v["requestType"])
+	}
+	labels, _ := v["request"].(map[string]interface{})["labels"].(map[string]interface{})
+	if labels == nil {
+		t.Fatal("request.labels must be present")
+	}
+	for _, key := range []string{"cascade_id", "root_cascade_id", "trajectory_id", "last_step_index", "request_id", "model_enum", "trajectory_source", "used_claude", "used_claude_conservative", "used_non_gemini_model"} {
+		if _, ok := labels[key]; !ok {
+			t.Errorf("request.labels.%s must be present", key)
+		}
 	}
 	reqID, _ := v["requestId"].(string)
 	// format: "agent/<convo-seg>/<ts-ms>/<uuid>/1"

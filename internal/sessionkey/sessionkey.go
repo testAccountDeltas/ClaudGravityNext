@@ -72,11 +72,19 @@ func GenerateStableSessionID(payload []byte, generation int, fallbackKey string)
 			fmt.Fprintf(h, ":gen%d", generation)
 		}
 		sum := h.Sum(nil)
-		n := int64(binary.BigEndian.Uint64(sum[:8])) & 0x7FFFFFFFFFFFFFFF
-		return "-" + strconv.FormatInt(n, 10)
+		// The real agy.exe client's sessionId can be either sign (confirmed
+		// against a live traffic capture, docs/22 in the agyCli reference) —
+		// forcing a leading "-" here was an unnecessary extra mismatch.
+		// Taking the raw two's-complement int64 preserves the hash's natural
+		// sign instead of masking it to always-positive-then-negating.
+		n := int64(binary.BigEndian.Uint64(sum[:8]))
+		return strconv.FormatInt(n, 10)
 	}
 	randMu.Lock()
 	n := randGen.Int63n(9_000_000_000_000_000_000)
+	if randGen.Intn(2) == 0 {
+		n = -n
+	}
 	randMu.Unlock()
-	return "-" + strconv.FormatInt(n, 10)
+	return strconv.FormatInt(n, 10)
 }

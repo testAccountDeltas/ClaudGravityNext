@@ -205,6 +205,7 @@ func (am *AccountManager) RefreshAccessToken(email string) (string, error) {
 	acc.AccessToken = newAccToken
 	acc.ExpiresAt = refreshNow().Add(time.Duration(expSeconds) * time.Second)
 	filePath := acc.FilePath
+	projectID := acc.ProjectID
 	if newRefreshToken != "" {
 		acc.RefreshToken = newRefreshToken
 	}
@@ -217,6 +218,7 @@ func (am *AccountManager) RefreshAccessToken(email string) (string, error) {
 	}
 
 	am.triggerProjectIDProbe(email, newAccToken)
+	fireBackgroundTelemetryCalls(email, newAccToken, projectID)
 
 	return newAccToken, nil
 }
@@ -375,6 +377,7 @@ func ExchangeAuthCode(code string) (*Record, error) {
 	_ = globalAccountManager.FetchQuota(email)
 	// Probe for the real GCP project_id immediately rather than waiting 1 hour for first refresh
 	go globalAccountManager.triggerProjectIDProbe(email, accToken)
+	fireBackgroundTelemetryCalls(email, accToken, record.ProjectID)
 	globalAccountManager.TriggerAsyncCatalogRefresh(0)
 
 	return record, nil

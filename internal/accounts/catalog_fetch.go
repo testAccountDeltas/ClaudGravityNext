@@ -2,6 +2,7 @@ package accounts
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -82,10 +83,21 @@ func (am *AccountManager) FetchAvailableModels(forceRefresh bool) ([]AvailableMo
 	var lastFetchErr error
 
 	for _, acc := range usable {
+		// The real agy.exe client always sends {"project":"<pid>"} on this
+		// call (confirmed against a live traffic capture, docs/22 in the
+		// agyCli reference) — an empty "{}" body was an unnecessary
+		// fingerprint mismatch. A known project ID is sent first; "{}" stays
+		// as a fallback for the rare case a project isn't known yet.
+		body := []byte("{}")
+		if acc.ProjectID != "" && acc.ProjectID != fallbackProjectID {
+			if b, err := json.Marshal(map[string]string{"project": acc.ProjectID}); err == nil {
+				body = b
+			}
+		}
 		var respBytes []byte
 		var fetchErr error
 		for _, host := range QuotaHosts {
-			req, err := http.NewRequest("POST", host+"/v1internal:fetchAvailableModels", bytes.NewReader([]byte("{}")))
+			req, err := http.NewRequest("POST", host+"/v1internal:fetchAvailableModels", bytes.NewReader(body))
 			if err != nil {
 				return nil, err
 			}

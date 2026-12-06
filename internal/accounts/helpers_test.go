@@ -18,12 +18,30 @@ func resp(status int, body string) *http.Response {
 	return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader(body)), Header: make(http.Header)}
 }
 
-// countingStub installs an httpClient whose every request is answered by fn
-// and counted. The returned counter reads the number of calls so far.
+// backgroundNoiseEndpoints are the fire-and-forget calls RefreshAccessToken
+// (fireBackgroundTelemetryCalls, triggerProjectIDProbe) can trigger as a
+// SIDE EFFECT of a successful token refresh, racing asynchronously against
+// the test's own assertions. countingStub excludes them so tests asserting
+// an exact call count for the thing they're actually exercising (the OAuth
+// token endpoint, a quota call, ...) don't flake depending on whether that
+// unrelated goroutine happened to land before the assertion ran.
+var backgroundNoiseEndpoints = []string{
+	"fetchAdminControls", "fetchUserInfo", "listExperiments",
+	"loadCodeAssist", "onboardUser",
+}
+
+// countingStub installs an httpClient whose every non-background-noise
+// request is answered by fn and counted. The returned counter reads the
+// number of calls so far.
 func countingStub(t *testing.T, fn func(*http.Request) (*http.Response, error)) *atomic.Int64 {
 	t.Helper()
 	var n atomic.Int64
 	withStubbedHTTPClient(t, roundTripperFunc(func(r *http.Request) (*http.Response, error) {
+		for _, ep := range backgroundNoiseEndpoints {
+			if strings.Contains(r.URL.String(), ep) {
+				return resp(200, `{}`), nil
+			}
+		}
 		n.Add(1)
 		return fn(r)
 	}))

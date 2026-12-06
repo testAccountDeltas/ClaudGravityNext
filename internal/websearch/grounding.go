@@ -61,7 +61,10 @@ func searchWithGoogleGrounding(
 			return nil, "", err
 		}
 		httpReq.Header.Set("Authorization", "Bearer "+googleToken)
-		httpReq.Header.Set("Content-Type", "application/json; charset=utf-8")
+		// Plain "application/json", no charset param: the real agy.exe
+		// client sends it bare (confirmed against a live traffic capture,
+		// docs/22 in the agyCli reference).
+		httpReq.Header.Set("Content-Type", "application/json")
 		httpReq.Header.Set("User-Agent", antigravityUserAgent)
 
 		resp, err := httpClient.Do(httpReq)
