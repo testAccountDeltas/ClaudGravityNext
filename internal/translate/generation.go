@@ -19,29 +19,46 @@ func isGemini4Model(modelName string) bool {
 	return strings.HasPrefix(strings.ToLower(modelName), "gemini-4")
 }
 
+// thinkingLevelForGemini4 resolves a budget<0 (ModeAuto) request into
+// Google's thinkingLevel wire enum using the model name's own effort
+// suffix, since there's no numeric budget to classify by. UPPERCASE is
+// confirmed (see thinkingLevelFromBudget's doc comment); this branch
+// itself (budget<0 / xhigh territory) has no live wire confirmation of
+// its own, so it keeps the existing suffix-based guess, only fixing casing.
 func thinkingLevelForGemini4(modelName string, budget int) string {
 	if budget < 0 {
 		m := strings.ToLower(modelName)
 		switch {
 		case strings.HasSuffix(m, "-tiered-high"), strings.HasSuffix(m, "-high") && !strings.HasSuffix(m, "-xhigh"):
-			return "high"
+			return "HIGH"
 		case strings.HasSuffix(m, "-medium"):
-			return "medium"
+			return "MEDIUM"
 		case strings.HasSuffix(m, "-low"):
-			return "low"
+			return "LOW"
 		default:
-			return "xhigh"
+			return "XHIGH"
 		}
 	}
+	return thinkingLevelFromBudget(budget)
+}
+
+// thinkingLevelFromBudget maps a strictly positive thinkingBudget to
+// Google's thinkingLevel wire enum: LOW/MEDIUM/HIGH for budget<=16384 are
+// confirmed UPPERCASE string values against a live traffic capture
+// (docs/22 in the agyCli reference) spanning three unrelated model
+// families on the Antigravity/CloudCode path — gemini-4-hydrogen,
+// gemini-3.5-flash-lite, and claude-opus-5-5 — not a Gemini-4-only or
+// public-API-only quirk as previously assumed. Anything above 16384
+// (xhigh/max/auto) has no live confirmation at all, so this only covers
+// the confirmed range; callers must not use it beyond budget<=16384.
+func thinkingLevelFromBudget(budget int) string {
 	switch {
 	case budget <= 2048:
-		return "low"
+		return "LOW"
 	case budget <= 8192:
-		return "medium"
-	case budget <= 16384:
-		return "high"
+		return "MEDIUM"
 	default:
-		return "xhigh"
+		return "HIGH"
 	}
 }
 
@@ -128,11 +145,28 @@ func applyGenerationConfig(out string, root gjson.Result, modelName string, budg
 			includeThoughts = false
 		}
 		out, _ = sjson.Set(out, "generationConfig.thinkingConfig.includeThoughts", includeThoughts)
-		if publicGemini4 {
+		// sendLevelOverAntigravity: a live traffic capture (docs/22 in the
+		// agyCli reference) confirmed real agy.exe sends thinkingLevel, not
+		// thinkingBudget, over Antigravity/CloudCode for budget<=16384 —
+		// across three unrelated model families (gemini-4-hydrogen,
+		// gemini-3.5-flash-lite, claude-opus-5-5), not a Gemini-4-only
+		// quirk. ModeAuto (budget<0) and anything above 16384 (xhigh/max)
+		// have no live confirmation either way and keep sending
+		// thinkingBudget, same as before. Every confirmed sample also had
+		// includeThoughts:true (an explicit, visible effort level) — the
+		// invisible internal-reasoning-floor case (includeThoughts:false,
+		// the model forcing a minimum the client never asked for) is a
+		// different situation with no confirmation of its own, so it's
+		// excluded here rather than guessed.
+		sendLevelOverAntigravity := isAntigravity && includeThoughts && sendBudget > 0 && sendBudget <= 16384
+		switch {
+		case publicGemini4:
 			// Public Gemini Developer API uses thinkingLevel (low/medium/high/xhigh)
 			// on Gemini 4 instead of thinkingBudget.
 			out, _ = sjson.Set(out, "generationConfig.thinkingConfig.thinkingLevel", thinkingLevelForGemini4(modelName, budget))
-		} else if budget < 0 {
+		case sendLevelOverAntigravity:
+			out, _ = sjson.Set(out, "generationConfig.thinkingConfig.thinkingLevel", thinkingLevelFromBudget(sendBudget))
+		case budget < 0:
 			if isAntigravity {
 				// -1 enables ModeAuto unbracketed — Antigravity/CloudCode
 				// only.
@@ -144,7 +178,7 @@ func applyGenerationConfig(out string, root gjson.Result, modelName string, budg
 				// instead of the auto sentinel.
 				out, _ = sjson.Set(out, "generationConfig.thinkingConfig.thinkingBudget", 8192)
 			}
-		} else {
+		default:
 			out, _ = sjson.Set(out, "generationConfig.thinkingConfig.thinkingBudget", sendBudget)
 		}
 	}
@@ -290,9 +324,12 @@ func applyGenerationConfig(out string, root gjson.Result, modelName string, budg
 			requestedMax = ceiling
 			if int64(budget) >= ceiling {
 				budget = int(ceiling) - 1024
-				if publicGemini4 {
+				switch {
+				case publicGemini4:
 					out, _ = sjson.Set(out, "generationConfig.thinkingConfig.thinkingLevel", thinkingLevelForGemini4(modelName, budget))
-				} else {
+				case isAntigravity && budget > 0 && budget <= 16384:
+					out, _ = sjson.Set(out, "generationConfig.thinkingConfig.thinkingLevel", thinkingLevelFromBudget(budget))
+				default:
 					out, _ = sjson.Set(out, "generationConfig.thinkingConfig.thinkingBudget", budget)
 				}
 			}

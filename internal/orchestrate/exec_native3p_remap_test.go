@@ -100,7 +100,7 @@ func TestPipeline_PublicAPI_Gemini4NormalizesModelAndThinkingLevel(t *testing.T)
 	if !strings.Contains(reqPath, "/models/gemini-4-hydrogen:") {
 		t.Fatalf("public API path = %q, want normalized /models/gemini-4-hydrogen:", reqPath)
 	}
-	if !strings.Contains(r.bodies[0], `"thinkingLevel":"high"`) || strings.Contains(r.bodies[0], `"thinkingBudget"`) || strings.Contains(r.bodies[0], `"temperature"`) {
+	if !strings.Contains(r.bodies[0], `"thinkingLevel":"HIGH"`) || strings.Contains(r.bodies[0], `"thinkingBudget"`) || strings.Contains(r.bodies[0], `"temperature"`) {
 		t.Fatalf("unexpected public Gemini 4 payload: %s", r.bodies[0])
 	}
 }

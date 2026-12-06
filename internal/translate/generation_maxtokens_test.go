@@ -88,6 +88,57 @@ func TestApplyGenerationConfig_ThinkingEnabled_AddsBudgetToMaxOutput(t *testing.
 	}
 }
 
+// TestApplyGenerationConfig_AntigravitySendsThinkingLevelForConfirmedRange
+// proves the real-capture finding (docs/22 in the agyCli reference): over
+// Antigravity/CloudCode, a visible (includeThoughts:true) thinking budget
+// at or below 16384 is sent as UPPERCASE thinkingLevel, not thinkingBudget
+// — confirmed across three unrelated model families (gemini-4-hydrogen,
+// gemini-3.5-flash-lite, claude-opus-5-5), so this applies to ANY model on
+// this path, not just Gemini 4. Anything above 16384 (xhigh/max) and the
+// invisible internal-reasoning-floor case (includeThoughts:false) have no
+// live confirmation and must still use thinkingBudget.
+func TestApplyGenerationConfig_AntigravitySendsThinkingLevelForConfirmedRange(t *testing.T) {
+	withCatalog(t,
+		accounts.AvailableModelInfo{ID: "claude-opus-5-5-medium", Thinking: true, MaxOutput: 128000},
+		accounts.AvailableModelInfo{ID: "gemini-3.5-flash-lite", Thinking: true, MaxOutput: 65536, MinThinkingBudget: 128},
+	)
+	for _, tc := range []struct {
+		model  string
+		budget int
+		want   string
+	}{
+		{"claude-opus-5-5-medium", 2048, "LOW"},
+		{"claude-opus-5-5-medium", 8192, "MEDIUM"},
+		{"claude-opus-5-5-medium", 16384, "HIGH"},
+	} {
+		out, _ := applyGenerationConfig("{}", gjson.Parse(`{"thinking":{"type":"enabled"},"max_tokens":4096}`), tc.model, tc.budget, true)
+		if got := gjson.Get(out, "generationConfig.thinkingConfig.thinkingLevel").String(); got != tc.want {
+			t.Errorf("%s budget=%d: thinkingLevel=%q, want %q: %s", tc.model, tc.budget, got, tc.want, out)
+		}
+		if gjson.Get(out, "generationConfig.thinkingConfig.thinkingBudget").Exists() {
+			t.Errorf("%s budget=%d: thinkingBudget must be absent when thinkingLevel is sent: %s", tc.model, tc.budget, out)
+		}
+	}
+
+	// budget>16384 (xhigh/max territory): no live confirmation, keeps thinkingBudget.
+	out, _ := applyGenerationConfig("{}", gjson.Parse(`{"thinking":{"type":"enabled"},"max_tokens":4096}`), "claude-opus-5-5-medium", 65535, true)
+	if got := gjson.Get(out, "generationConfig.thinkingConfig.thinkingBudget").Int(); got != 65535 {
+		t.Fatalf("budget above 16384 must still send thinkingBudget, got %s", out)
+	}
+
+	// The invisible internal-reasoning-floor case (client disabled thinking,
+	// model forces a minimum) has includeThoughts:false — no live
+	// confirmation that thinkingLevel applies there, so it must keep
+	// thinkingBudget even though the floor (128) is within the confirmed range.
+	outFloor, _ := applyGenerationConfig("{}", gjson.Parse(`{"max_tokens":100}`), "gemini-3.5-flash-lite", 0, true)
+	if got := gjson.Get(outFloor, "generationConfig.thinkingConfig.thinkingBudget").Int(); got != 128 {
+		t.Fatalf("invisible floor must still send thinkingBudget=128, got %s", outFloor)
+	}
+	if gjson.Get(outFloor, "generationConfig.thinkingConfig.thinkingLevel").Exists() {
+		t.Fatalf("invisible floor must not send thinkingLevel: %s", outFloor)
+	}
+}
+
 func TestApplyGenerationConfig_Gemini4Hydrogen_AntigravityVsPublicAPI(t *testing.T) {
 	withCatalog(t, accounts.AvailableModelInfo{
 		ID:                "gemini-4-hydrogen-tiered-xhigh",
@@ -117,8 +168,8 @@ func TestApplyGenerationConfig_Gemini4Hydrogen_AntigravityVsPublicAPI(t *testing
 	// Public Gemini Developer API (!isAntigravity) uses thinkingLevel and omits
 	// thinkingBudget and sampling overrides.
 	outPub, _ := applyGenerationConfig("{}", gjson.Parse(`{"max_tokens":4096,"temperature":0.2,"top_p":0.9,"top_k":20}`), "gemini-4-hydrogen-tiered-xhigh", -1, false)
-	if got := gjson.Get(outPub, "generationConfig.thinkingConfig.thinkingLevel").String(); got != "xhigh" {
-		t.Fatalf("public thinkingLevel=%q, want xhigh: %s", got, outPub)
+	if got := gjson.Get(outPub, "generationConfig.thinkingConfig.thinkingLevel").String(); got != "XHIGH" {
+		t.Fatalf("public thinkingLevel=%q, want XHIGH: %s", got, outPub)
 	}
 	if gjson.Get(outPub, "generationConfig.thinkingConfig.thinkingBudget").Exists() {
 		t.Fatalf("public Gemini 4 must not set thinkingBudget: %s", outPub)
