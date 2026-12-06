@@ -94,8 +94,7 @@ GATEWAY_HOST="${GATEWAY_URL%%:*}"
 GATEWAY_PORT="${GATEWAY_URL##*:}"
 BASE_URL="http://$GATEWAY_HOST:$GATEWAY_PORT"
 
-# Plain HTTP to the gateway's API port: no CONNECT proxy and no CA are needed.
-# (HTTPS_PROXY / SSL_CERT_FILE are left empty in the launcher on purpose.)
+# In proxy mode HTTPS_PROXY/NODE_EXTRA_CA_CERTS/SSL_CERT_FILE are populated below.
 say "Checking the gateway ($BASE_URL)..."
 CODE="$(curl -s -o /dev/null -m 10 -w '%{http_code}' -H "x-api-key: $API_KEY" "$BASE_URL/v1/models" || true)"
 case "$CODE" in
@@ -224,7 +223,10 @@ fi
 say "Writing launch.sh"
 LAUNCH_PATH="$INSTALL_DIR/launch.sh"
 CA_EXPORT="# (proxy mode off: the CA is not needed)"
-[ "$USE_PROXY" = "1" ] && CA_EXPORT="export NODE_EXTRA_CA_CERTS=\"$INSTALL_DIR/ca.pem\""
+if [ "$USE_PROXY" = "1" ]; then
+  CA_EXPORT="export NODE_EXTRA_CA_CERTS=\"$INSTALL_DIR/ca.pem\"
+export SSL_CERT_FILE=\"$INSTALL_DIR/ca.pem\""
+fi
 cat > "$LAUNCH_PATH" <<EOF
 #!/usr/bin/env bash
 export CLAUDE_CONFIG_DIR="$INSTALL_DIR/profile"

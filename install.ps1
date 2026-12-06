@@ -93,8 +93,7 @@ if ($GatewayUrl -notmatch ':\d+$') {
 $GatewayHost, $GatewayPort = $GatewayUrl -split ':', 2
 $BaseUrl = "http://$GatewayHost`:$GatewayPort"
 
-# Plain HTTP to the gateway's API port: no CONNECT proxy and no CA are needed.
-# (HTTPS_PROXY / SSL_CERT_FILE are left empty in the launcher on purpose.)
+# In proxy mode HTTPS_PROXY/NODE_EXTRA_CA_CERTS/SSL_CERT_FILE are populated below.
 Write-Step "Checking the gateway ($BaseUrl)..."
 try {
     $null = Invoke-RestMethod -Uri "$BaseUrl/v1/models" -Headers @{ "x-api-key" = $ApiKey } -Method Get -TimeoutSec 10
@@ -245,7 +244,7 @@ $LaunchPath = Join-Path $InstallDir "launch.cmd"
 # carries the proxy secret; "%" must be doubled inside a .cmd file.
 $httpsProxyValue = $ProxyUrl -replace '%', '%%'
 $caLines = @()
-if ($UseProxy) { $caLines = @("set ""NODE_EXTRA_CA_CERTS=$CaPath""") }
+if ($UseProxy) { $caLines = @("set ""NODE_EXTRA_CA_CERTS=$CaPath""", "set ""SSL_CERT_FILE=$CaPath""") }
 $launchLines = @(
     "@echo off",
     "setlocal",
