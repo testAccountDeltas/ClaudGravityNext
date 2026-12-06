@@ -22,11 +22,6 @@ import (
 	"claudgravity/internal/logx"
 )
 
-const (
-	CloudCodeLoadCodeAssistEndpoint = "https://cloudcode-pa.googleapis.com/v1internal:loadCodeAssist"
-	CloudCodeOnboardUserEndpoint    = "https://cloudcode-pa.googleapis.com/v1internal:onboardUser"
-)
-
 var projectIDProbeInFlight sync.Map // email -> struct{}
 
 // triggerProjectIDProbe kicks off a background, one-time discovery of the

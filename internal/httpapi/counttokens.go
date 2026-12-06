@@ -12,11 +12,13 @@ import (
 	"net/http"
 	"strings"
 
+	"claudgravity/internal/accounts/tiering"
 	"claudgravity/internal/config"
 	"claudgravity/internal/ctxedit"
 	"claudgravity/internal/protocol/claude"
 	"claudgravity/internal/ratelimit"
 	"claudgravity/internal/tokens"
+	"claudgravity/internal/translate"
 
 	"github.com/tidwall/gjson"
 )
@@ -27,7 +29,8 @@ func handleCountTokens(cfgMgr *config.ConfigManager, w http.ResponseWriter, r *h
 		WriteAnthropicError(w, http.StatusMethodNotAllowed, "invalid_request_error", "This endpoint requires a POST request")
 		return
 	}
-	if _, ok := authenticatedTenantFromRequest(cfgMgr, r); !ok {
+	tenant, ok := authenticatedTenantFromRequest(cfgMgr, r)
+	if !ok {
 		WriteAnthropicError(w, http.StatusUnauthorized, "authentication_error", "Invalid or missing API key")
 		return
 	}
@@ -75,7 +78,17 @@ func handleCountTokens(cfgMgr *config.ConfigManager, w http.ResponseWriter, r *h
 		WriteAnthropicError(w, http.StatusBadRequest, "invalid_request_error", "Request body must be valid JSON")
 		return
 	}
-	estTokens := tokens.WeightedRequestTokens(req)
+	// Use the SAME model profile /v1/messages' own translation pipeline
+	// will actually bill against (AUDIT_DEEP_2026-12-07.md finding #3):
+	// resolving tiering here too, instead of the default Anthropic/
+	// Gemini-3.x profile, matters concretely for anything routed onto a
+	// Gemini 2.x model (e.g. haiku -> gemini-2.5-flash), which prices
+	// images/PDF pages differently (tokens.ProfileForModel).
+	targetModel, _ := tiering.ResolveTieringAndEffort(translate.TieringInputMap(req), "", "")
+	if targetModel == "" {
+		targetModel = tenant.DefaultModel
+	}
+	estTokens := tokens.WeightedRequestTokensFor(req, tokens.ProfileForModel(targetModel))
 	resp := map[string]interface{}{
 		"input_tokens": estTokens,
 	}

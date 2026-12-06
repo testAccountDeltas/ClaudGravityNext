@@ -158,7 +158,13 @@ func resolveContextWindowCeiling(modelName string) int64 {
 // output_config, thinking) — that function's signature predates the
 // typed claude.Request domain and is shared with internal/accounts'
 // other callers, so this package adapts to it rather than changing it.
-func tieringInputMap(req claude.Request) map[string]interface{} {
+// TieringInputMap builds tiering.ResolveTieringAndEffort's input map from
+// a parsed claude.Request. Exported so callers that need the resolved
+// model name WITHOUT running the full translation pipeline (e.g.
+// httpapi's count_tokens, AUDIT_DEEP_2026-12-07.md finding #3) can reuse
+// the exact same construction ConvertClaudeRequestToGemini itself uses,
+// instead of drifting out of sync with a second hand-rolled version.
+func TieringInputMap(req claude.Request) map[string]interface{} {
 	m := map[string]interface{}{"model": req.Model}
 	if len(req.OutputConfig) > 0 {
 		var oc map[string]interface{}
@@ -201,7 +207,7 @@ func ConvertClaudeRequestToGemini(claudeJSON []byte, tenant config.TenantConfig,
 	}
 
 	// 1. Dynamic Tiering & Model Effort Resolution.
-	tieringInput := tieringInputMap(req)
+	tieringInput := TieringInputMap(req)
 	isCheckpoint := false
 	if reqClass == "auxiliary" {
 		isCheckpoint = tiering.HasAuxiliaryMarker(editrepair.ExtractSystemPromptText(claudeJSON)) ||

@@ -222,7 +222,13 @@ func TestFetchQuota_HealthyQuotaClearsCooldown(t *testing.T) {
 	}
 }
 
-func TestFetchQuota_FallbackOnDailyFailure(t *testing.T) {
+// TestFetchQuota_NoFallbackHostLeftOnDailyFailure proves
+// AUDIT_DEEP_2026-12-07.md finding #2: QuotaHosts now has only the
+// daily host (production cloudcode-pa.googleapis.com was removed —
+// never used by the real client, and it 429s free-tier accounts with
+// nothing left to fall back to), so a 503 on it fails outright instead
+// of falling back to a second host that no longer exists.
+func TestFetchQuota_NoFallbackHostLeftOnDailyFailure(t *testing.T) {
 	const email = "quota-fallback@example.com"
 	acc := &Record{
 		Email:       email,
@@ -235,60 +241,29 @@ func TestFetchQuota_FallbackOnDailyFailure(t *testing.T) {
 	hostsAttempted := make([]string, 0)
 	var mu sync.Mutex
 
-	mockResp := `{
-		"groups": [
-			{
-				"displayName": "Gemini Models",
-				"buckets": [
-					{
-						"bucketId": "gemini-weekly",
-						"window": "weekly",
-						"remainingFraction": 0.5
-					}
-				]
-			}
-		]
-	}`
-
 	withStubbedHTTPClient(t, roundTripperFunc(func(r *http.Request) (*http.Response, error) {
 		mu.Lock()
 		hostsAttempted = append(hostsAttempted, r.URL.Host)
-		count := len(hostsAttempted)
 		mu.Unlock()
-
-		if count == 1 {
-			// First host (daily) fails with 503
-			return &http.Response{
-				StatusCode: http.StatusServiceUnavailable,
-				Body:       io.NopCloser(strings.NewReader("daily 503")),
-				Header:     make(http.Header),
-				Request:    r,
-			}, nil
-		}
-
-		// Second host succeeds
 		return &http.Response{
-			StatusCode: http.StatusOK,
-			Body:       io.NopCloser(strings.NewReader(mockResp)),
+			StatusCode: http.StatusServiceUnavailable,
+			Body:       io.NopCloser(strings.NewReader("daily 503")),
 			Header:     make(http.Header),
 			Request:    r,
 		}, nil
 	}))
 
 	err := globalAccountManager.FetchQuota(email)
-	if err != nil {
-		t.Fatalf("FetchQuota failed: %v", err)
+	if err == nil {
+		t.Fatal("expected an error with no fallback host left")
 	}
 
 	mu.Lock()
 	defer mu.Unlock()
-	if len(hostsAttempted) < 2 {
-		t.Fatalf("FetchQuota must fall back to second host when first returns 503, attempts: %v", hostsAttempted)
+	if len(hostsAttempted) != 1 {
+		t.Fatalf("exactly one attempt expected (no second host to try): %v", hostsAttempted)
 	}
 	if hostsAttempted[0] != "daily-cloudcode-pa.googleapis.com" {
-		t.Errorf("expected first attempt on daily, got %v", hostsAttempted[0])
-	}
-	if hostsAttempted[1] != "cloudcode-pa.googleapis.com" {
-		t.Errorf("expected second attempt on production, got %v", hostsAttempted[1])
+		t.Errorf("expected the only attempt on daily, got %v", hostsAttempted[0])
 	}
 }

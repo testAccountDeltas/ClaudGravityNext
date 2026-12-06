@@ -21,10 +21,14 @@ import (
 // the real client (captures_live_2026-12-06 in the agyCli reference) showed
 // 0 of 225 calls going to daily-cloudcode-pa.sandbox.googleapis.com — model
 // inference and quota tracking both run against the plain daily host.
-// Production cloudcode-pa.googleapis.com is kept as a final fallback.
+// Production cloudcode-pa.googleapis.com removed too (AUDIT_DEEP_2026-12-
+// 07.md finding #2), for the same reason MainInferenceHosts already
+// excludes it: agy_mitm.flows (217 CloudCode calls) never hit it either,
+// and it answers every free-tier account with 429 RESOURCE_EXHAUSTED —
+// which, as the LAST host in the list, had no next host to fall back to
+// and poisoned the account's cooldown state via RecordAccountError.
 var QuotaHosts = []string{
 	"https://daily-cloudcode-pa.googleapis.com",
-	"https://cloudcode-pa.googleapis.com",
 }
 
 const CloudCodeQuotaEndpoint = "https://daily-cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary"

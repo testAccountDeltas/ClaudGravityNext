@@ -3,7 +3,10 @@ package httpapi
 import (
 	"bytes"
 	"crypto/tls"
+	"encoding/base64"
 	"encoding/json"
+	"image"
+	"image/png"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -83,6 +86,42 @@ func TestCountTokens_Contract(t *testing.T) {
 	}
 	if gjson.Get(b, "context_management").Exists() {
 		t.Fatalf("context_management must only appear when requested: %s", b)
+	}
+}
+
+// TestCountTokens_UsesTargetModelsProfile proves AUDIT_DEEP_2026-12-07.md
+// finding #3: count_tokens must price image/PDF attachments using the
+// SAME per-model profile /v1/messages' own translation will actually
+// bill against, not the flat default (Gemini 3.x) profile regardless of
+// model. haiku resolves to gemini-2.5-flash (no live catalog loaded in
+// this test) -> legacy per-tile Gemini 2.x image pricing; opus resolves
+// onto gemini-4-hydrogen -> Gemini 3.x area-based pricing. The two must
+// disagree on the same 1024x768 image.
+func TestCountTokens_UsesTargetModelsProfile(t *testing.T) {
+	e := newE2E(t, 1, noUpstream(t))
+
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, image.NewRGBA(image.Rect(0, 0, 1024, 768))); err != nil {
+		t.Fatal(err)
+	}
+	imgB64 := base64.StdEncoding.EncodeToString(buf.Bytes())
+	body := func(model string) string {
+		return `{"model":"` + model + `","messages":[{"role":"user","content":[` +
+			`{"type":"image","source":{"type":"base64","media_type":"image/png","data":"` + imgB64 + `"}}` +
+			`]}]}`
+	}
+
+	_, haikuBody, _ := e.call(t, "POST", "/v1/messages/count_tokens", keyHdr, body("haiku"))
+	haikuTokens := gjson.Get(haikuBody, "input_tokens").Int()
+
+	_, opusBody, _ := e.call(t, "POST", "/v1/messages/count_tokens", keyHdr, body("opus"))
+	opusTokens := gjson.Get(opusBody, "input_tokens").Int()
+
+	if haikuTokens <= 0 || opusTokens <= 0 {
+		t.Fatalf("expected positive estimates, got haiku=%d opus=%d", haikuTokens, opusTokens)
+	}
+	if haikuTokens == opusTokens {
+		t.Fatalf("haiku (gemini-2.x profile) and opus (gemini-3.x profile) must price this image differently, both got %d", haikuTokens)
 	}
 }
 

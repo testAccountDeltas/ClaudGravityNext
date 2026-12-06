@@ -147,7 +147,7 @@ func TestCovTieringInputMap(t *testing.T) {
 			{Role: claude.RoleAssistant, OutputConfig: json.RawMessage(`not json`)},
 		},
 	}
-	m := tieringInputMap(req)
+	m := TieringInputMap(req)
 	if m["model"] != "claude-opus-4-5" {
 		t.Fatalf("model: %v", m["model"])
 	}
@@ -169,7 +169,7 @@ func TestCovTieringInputMap(t *testing.T) {
 		t.Fatal("invalid per-message output_config must be dropped")
 	}
 
-	bad := tieringInputMap(claude.Request{Model: "m", OutputConfig: json.RawMessage(`[1]`), Thinking: json.RawMessage(`"x"`)})
+	bad := TieringInputMap(claude.Request{Model: "m", OutputConfig: json.RawMessage(`[1]`), Thinking: json.RawMessage(`"x"`)})
 	if _, ok := bad["output_config"]; ok {
 		t.Fatal("non-object output_config must be dropped")
 	}

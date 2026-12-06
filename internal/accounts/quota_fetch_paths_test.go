@@ -94,7 +94,14 @@ func TestFetchQuota_ProjectPayloadFirstThenEmptyOnRejection(t *testing.T) {
 	}
 }
 
-func TestFetchQuota_RateLimitOrTransportErrorMovesToTheNextHost(t *testing.T) {
+// TestFetchQuota_RateLimitOrTransportErrorFailsOutright proves
+// AUDIT_DEEP_2026-12-07.md finding #2's consequence: QuotaHosts has
+// only one host left (production cloudcode-pa.googleapis.com was
+// removed — agy_mitm.flows never used it, and it 429s free-tier
+// accounts with nothing left to fall back to), so a 429/503/transport
+// error on it fails outright after exactly one call instead of
+// trying a second host that no longer exists.
+func TestFetchQuota_RateLimitOrTransportErrorFailsOutright(t *testing.T) {
 	for name, first := range map[string]func() (int, string, error){
 		"429":       func() (int, string, error) { return 429, `slow`, nil },
 		"503":       func() (int, string, error) { return 503, `down`, nil },
@@ -104,16 +111,13 @@ func TestFetchQuota_RateLimitOrTransportErrorMovesToTheNextHost(t *testing.T) {
 			email := "fq-host-" + name + "@example.com"
 			seedAccounts(t, fqAcc(email, fallbackProjectID))
 			calls := quotaServer(t, func(n int, _ quotaCall) (int, string, error) {
-				if n == 0 {
-					return first()
-				}
-				return 200, `{"groups":[]}`, nil
+				return first()
 			})
-			if err := globalAccountManager.FetchQuota(email); err != nil {
-				t.Fatal(err)
+			if err := globalAccountManager.FetchQuota(email); err == nil {
+				t.Fatal("expected an error with no fallback host left")
 			}
-			if len(*calls) != 2 || (*calls)[0].host == (*calls)[1].host {
-				t.Fatalf("second attempt must target another host: %+v", *calls)
+			if len(*calls) != 1 {
+				t.Fatalf("exactly one attempt expected (no second host to try): %+v", *calls)
 			}
 		})
 	}

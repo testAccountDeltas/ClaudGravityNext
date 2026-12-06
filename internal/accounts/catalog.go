@@ -13,8 +13,6 @@ import (
 	"claudgravity/internal/accounts/tiering"
 )
 
-const CloudCodeModelsEndpoint = "https://cloudcode-pa.googleapis.com/v1internal:fetchAvailableModels"
-
 const modelCatalogTTL = 10 * time.Minute
 
 // CatalogBroadcaster is an optional extension of Broadcaster for pushing live

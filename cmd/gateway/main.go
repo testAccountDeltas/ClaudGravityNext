@@ -236,7 +236,17 @@ func main() {
 	cfgMgr.SetConnectPort(resolvedConnectPort)
 	mitmSrvs, _ := startMitmListeners(cfgMgr, *caDir, resolvedConnectPort, mitmHandler)
 
+	// shutdownDone is closed once every persistence flush below finishes.
+	// srv.Shutdown(ctx) makes srv.ListenAndServe() return immediately,
+	// which would otherwise let main() exit (and the process terminate)
+	// while this goroutine's SaveAffinity/cascade.Save/requestlog.Close/
+	// ClosePersistence calls are still racing against process teardown —
+	// AUDIT_DEEP_2026-12-07.md finding #1: session_affinity.json,
+	// cascade_state.json, and in-flight superrelay_logs.db writes could
+	// be cut off mid-write on SIGINT/SIGTERM.
+	shutdownDone := make(chan struct{})
 	go func() {
+		defer close(shutdownDone)
 		sigChan := make(chan os.Signal, 1)
 		signal.Notify(sigChan, os.Interrupt, syscall.SIGTERM)
 		<-sigChan
@@ -259,7 +269,13 @@ func main() {
 	}()
 
 	logx.LogGateway("[ClaudGravityNext] Listening on http://localhost:%d (plain API + dashboard)", serverCfg.Port)
-	if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+	err = srv.ListenAndServe()
+	if err == http.ErrServerClosed {
+		// A signal triggered the shutdown above (the only caller of
+		// srv.Shutdown) — wait for its persistence flush to finish
+		// before the process exits.
+		<-shutdownDone
+	} else if err != nil {
 		logx.LogGateway("[ClaudGravityNext] Server error: %v", err)
 	}
 }
