@@ -137,6 +137,17 @@ hostLoop:
 		am.mu.Lock()
 		acc.LastError = lastErr.Error()
 		am.mu.Unlock()
+		if statusFromErr(lastErr) == http.StatusForbidden {
+			// AUDIT_ACCOUNT_BANS_FULL_2026-12-06.md: the retry-with-{}/
+			// next-host loop above used to hit a 403'd account up to 6
+			// times per call (3 hosts x 2 payloads) and still leave it in
+			// rotation afterwards (RecordAccountError with no CooldownUntil
+			// at all). Applied only once the loop is fully exhausted, not
+			// per-attempt — a 403 on the project-scoped payload alone can
+			// still legitimately fall back to {} first.
+			am.HandleForbidden(email, lastErr.Error())
+			return lastErr
+		}
 		am.RecordAccountError(email, statusFromErr(lastErr), lastErr.Error(), time.Time{})
 		return lastErr
 	}

@@ -15,6 +15,7 @@ import (
 
 	"github.com/tidwall/gjson"
 
+	"claudgravity/internal/accounts"
 	"claudgravity/internal/warmup"
 )
 
@@ -25,6 +26,7 @@ func searchWithGoogleGrounding(
 	projectID string,
 	httpClient *http.Client,
 	antigravityUserAgent string,
+	email string,
 ) ([]WebSearchResultItem, string, error) {
 	geminiReq := map[string]interface{}{
 		"contents": []map[string]interface{}{
@@ -81,6 +83,13 @@ func searchWithGoogleGrounding(
 		if resp.StatusCode != http.StatusOK {
 			errText := string(body)
 			lastErr = fmt.Errorf("Google Grounding status %d: %s", resp.StatusCode, errText)
+			if resp.StatusCode == http.StatusForbidden && email != "" {
+				// AUDIT_ACCOUNT_BANS_FULL_2026-12-06.md: a 403 through
+				// this native-WebSearch intercept path never touched the
+				// account's health state at all, leaving an already-
+				// banned account selectable for every other request.
+				accounts.Manager().HandleForbidden(email, errText)
+			}
 			if warmup.IsAntigravityLocationGateError(resp.StatusCode, errText) {
 				continue
 			}

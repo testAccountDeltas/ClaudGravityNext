@@ -89,7 +89,7 @@ func TestPerformWebSearch_NoAccountSkipsGroundingGoesToFallback(t *testing.T) {
 	// dependency-inversion fix (search.go's doc comment). The public
 	// fallback does real network I/O (Wikipedia), so just prove it
 	// doesn't panic and returns at least the minimal last-resort result.
-	results, summary, err := PerformWebSearch(context.Background(), "test query", "", false, false, "", http.DefaultClient, "")
+	results, summary, err := PerformWebSearch(context.Background(), "test query", "", false, false, "", http.DefaultClient, "", "")
 	if err != nil {
 		t.Fatalf("PerformWebSearch with no account must still return the public fallback, not an error: %v", err)
 	}

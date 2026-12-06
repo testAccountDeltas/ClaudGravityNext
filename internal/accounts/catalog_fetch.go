@@ -130,6 +130,17 @@ func (am *AccountManager) FetchAvailableModels(forceRefresh bool) ([]AvailableMo
 			}
 			b, _ := io.ReadAll(resp.Body)
 			_ = resp.Body.Close()
+			if resp.StatusCode == http.StatusForbidden {
+				// AUDIT_ACCOUNT_BANS_FULL_2026-12-06.md: this loop used to
+				// ignore a 403 entirely and keep trying the other 2 hosts
+				// with the same banned/rejected account, every 10-minute
+				// cron cycle, 24/7. Apply the shared policy and stop
+				// burning hosts on an account that's either now disabled
+				// or cooling down regardless of which host answers.
+				am.HandleForbidden(acc.Email, string(b))
+				fetchErr = fmt.Errorf("fetchAvailableModels HTTP 403: %s", string(b))
+				break
+			}
 			if resp.StatusCode != http.StatusOK {
 				fetchErr = fmt.Errorf("fetchAvailableModels HTTP %d: %s", resp.StatusCode, string(b))
 				continue

@@ -27,6 +27,39 @@ const (
 // green poll proves nothing about them. They expire via ErrorUntil.
 var stickyErrorKinds = map[string]bool{ErrKindForbidden: true, ErrKindTokenRevoked: true}
 
+// IsTOSViolation reports whether a 403 error body carries Google's own
+// permanent Terms-of-Service ban marker. Unlike an ordinary 403 (which
+// can be a transient/regional/permission hiccup that clears on its own),
+// this one never self-clears via a cooldown — only a human appeal
+// (the response's own appeal_url) resolves it.
+func IsTOSViolation(body string) bool {
+	return strings.Contains(body, `"reason":"TOS_VIOLATION"`) || strings.Contains(body, `"reason": "TOS_VIOLATION"`)
+}
+
+// HandleForbidden applies the shared 403 policy and must be the ONLY
+// place that decides what a 403 means for an account's health: Google's
+// own permanent TOS_VIOLATION ban disables the account outright
+// (persisted, the same path the dashboard's toggle uses — AUDIT_ACCOUNT_
+// BANS_TOS_VIOLATION.md BAN-04); any other 403 gets a 60-minute cooldown.
+// AUDIT_ACCOUNT_BANS_FULL_2026-12-06.md found the original BAN-04 fix
+// only wired into the inference failover path — every other caller that
+// talks to Google directly (quota polls, catalog fetch, warmup, websearch
+// grounding) must route its own 403 through this function instead of
+// leaving a banned account to keep getting hit from those paths too.
+func (am *AccountManager) HandleForbidden(email, body string) {
+	if IsTOSViolation(body) {
+		_ = am.ToggleAccountDisabled(email, true)
+		// A far-future ErrorUntil keeps the sticky "forbidden" error (and
+		// the appeal_url in ErrorDetail) visible on the dashboard without
+		// implying an automatic unlock time.
+		am.RecordAccountError(email, 403, body, time.Now().Add(365*24*time.Hour))
+		return
+	}
+	am.MarkAccountCooldown(email, 60*time.Minute)
+	am.RecordAccountError(email, 403, body, time.Now().Add(60*time.Minute))
+	globalSelector.UnstickAccount(email)
+}
+
 // ClassifyError maps an HTTP status and/or error text to an error kind.
 func ClassifyError(status int, text string) string {
 	t := strings.ToLower(text)

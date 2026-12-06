@@ -57,7 +57,11 @@ func HandleClaudeCodeDirectWebSearch(
 	ctx, cancel := context.WithTimeout(baseCtx, 25*time.Second)
 	defer cancel()
 
-	results, summaryText, err := PerformWebSearch(ctx, query, googleToken, isAntigravity, hasActiveAccount, projectID, httpClient, antigravityUserAgent)
+	email := ""
+	if activeAcc != nil {
+		email = activeAcc.Email
+	}
+	results, summaryText, err := PerformWebSearch(ctx, query, googleToken, isAntigravity, hasActiveAccount, projectID, httpClient, antigravityUserAgent, email)
 	if err != nil {
 		logx.LogGateway("[#%d] !! WebSearch execution error: %v", rid, err)
 		results = []WebSearchResultItem{

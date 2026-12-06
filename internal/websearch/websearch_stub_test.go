@@ -52,7 +52,7 @@ const groundedResp = `{"response":{"candidates":[{"content":{"parts":[{"text":"G
 
 func TestPerformWebSearch_GroundingUsesBearerToken(t *testing.T) {
 	rec := &recorder{}
-	res, sum, err := PerformWebSearch(context.Background(), "golang", "tok-123", true, true, "proj", rec.client(200, groundedResp), "UA")
+	res, sum, err := PerformWebSearch(context.Background(), "golang", "tok-123", true, true, "proj", rec.client(200, groundedResp), "UA", "")
 	if err != nil || len(res) != 1 || res[0].URL != "https://go.dev" || sum == "" {
 		t.Fatalf("res=%v sum=%q err=%v", res, sum, err)
 	}
@@ -68,7 +68,7 @@ func TestPerformWebSearch_GroundingUsesBearerToken(t *testing.T) {
 // Google as "Bearer " — the search degrades to the public fallback.
 func TestPerformWebSearch_EmptyTokenNeverReachesGoogle(t *testing.T) {
 	rec := &recorder{}
-	res, _, err := PerformWebSearch(context.Background(), "golang", "", true, true, "proj", rec.client(200, groundedResp), "UA")
+	res, _, err := PerformWebSearch(context.Background(), "golang", "", true, true, "proj", rec.client(200, groundedResp), "UA", "")
 	if err != nil || len(res) == 0 {
 		t.Fatalf("res=%v err=%v", res, err)
 	}
@@ -84,7 +84,7 @@ func TestPerformWebSearch_EmptyTokenNeverReachesGoogle(t *testing.T) {
 
 func TestPerformWebSearch_APIKeyTenantSkipsGoogle(t *testing.T) {
 	rec := &recorder{}
-	_, _, err := PerformWebSearch(context.Background(), "q", "some-token", false, false, "p", rec.client(200, groundedResp), "UA")
+	_, _, err := PerformWebSearch(context.Background(), "q", "some-token", false, false, "p", rec.client(200, groundedResp), "UA", "")
 	if err != nil || rec.googleCalls() != 0 {
 		t.Fatalf("err=%v google calls=%d", err, rec.googleCalls())
 	}
@@ -92,7 +92,7 @@ func TestPerformWebSearch_APIKeyTenantSkipsGoogle(t *testing.T) {
 
 func TestPerformWebSearch_GoogleErrorFallsBack(t *testing.T) {
 	rec := &recorder{}
-	res, _, err := PerformWebSearch(context.Background(), "q", "tok", true, true, "p", rec.client(500, `{"error":"boom"}`), "UA")
+	res, _, err := PerformWebSearch(context.Background(), "q", "tok", true, true, "p", rec.client(500, `{"error":"boom"}`), "UA", "")
 	if err != nil || len(res) == 0 || res[0].Title != "Go" {
 		t.Fatalf("res=%v err=%v", res, err)
 	}

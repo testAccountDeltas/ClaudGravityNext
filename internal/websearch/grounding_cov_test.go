@@ -18,7 +18,7 @@ func covClient(h func(i int, r *http.Request) (*http.Response, error)) *http.Cli
 }
 
 func covGround(c *http.Client) ([]WebSearchResultItem, string, error) {
-	return searchWithGoogleGrounding(context.Background(), "go lang", "tok", "proj", c, "ua/1")
+	return searchWithGoogleGrounding(context.Background(), "go lang", "tok", "proj", c, "ua/1", "")
 }
 
 func TestCov_GroundingSnippetsPerChunkDedupAndTruncation(t *testing.T) {
@@ -124,7 +124,7 @@ func TestCov_GroundingHostFailover(t *testing.T) {
 	cancel()
 	if _, _, err := searchWithGoogleGrounding(ctx, "q", "t", "p", covClient(func(int, *http.Request) (*http.Response, error) {
 		return nil, context.Canceled
-	}), "ua"); err == nil {
+	}), "ua", ""); err == nil {
 		t.Fatal("cancelled ctx must error")
 	}
 }

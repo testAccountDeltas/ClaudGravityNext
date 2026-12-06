@@ -135,6 +135,26 @@ func TestWarmupSingleAccount_HardRejectionStopsAndIsRecorded(t *testing.T) {
 	}
 }
 
+// TestWarmupSingleAccount_TOSViolationDisablesAccount proves
+// AUDIT_ACCOUNT_BANS_FULL_2026-12-06.md's fix: a 403 whose body carries
+// Google's TOS_VIOLATION marker disables the account outright through
+// this path too, not just the main inference failover path.
+func TestWarmupSingleAccount_TOSViolationDisablesAccount(t *testing.T) {
+	a := warmAcc("wu-tos@example.com")
+	seedAccounts(t, a)
+	s := &hostScript{reply: func(int) (int, string, error) {
+		return 403, `{"error":{"code":403,"status":"PERMISSION_DENIED","details":[{"reason":"TOS_VIOLATION"}]}}`, nil
+	}}
+	s.install(t)
+	if _, err := globalAccountManager.WarmupSingleAccount(context.Background(), a.Email); err == nil {
+		t.Fatal("expected an error")
+	}
+	got, _ := globalAccountManager.GetAccount(a.Email)
+	if !got.Disabled {
+		t.Fatal("a TOS_VIOLATION 403 during warmup must disable the account outright")
+	}
+}
+
 func TestWarmupSingleAccount_SkipsDisabledAccount(t *testing.T) {
 	a := warmAcc("wu-off@example.com")
 	a.Disabled = true

@@ -98,7 +98,11 @@ func (am *AccountManager) WarmupSingleAccount(ctx context.Context, email string)
 	acc.LastError = fmt.Sprintf("Warmup failed: %v", lastErr)
 	am.mu.Unlock()
 	if lastStatus == http.StatusForbidden {
-		am.RecordAccountError(email, lastStatus, lastErr.Error(), time.Now().Add(24*time.Hour))
+		// AUDIT_ACCOUNT_BANS_FULL_2026-12-06.md: a 403 here used to only
+		// record the error (with a 24h window) without ever disabling the
+		// account or cooling it down — the selector still considered it
+		// available after a failed warmup.
+		am.HandleForbidden(email, lastErr.Error())
 	} else if lastStatus != 0 {
 		am.RecordAccountError(email, lastStatus, lastErr.Error(), time.Time{})
 	}

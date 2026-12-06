@@ -124,10 +124,11 @@ func PerformWebSearch(
 	projectID string,
 	httpClient *http.Client,
 	antigravityUserAgent string,
+	email string,
 ) ([]WebSearchResultItem, string, error) {
 	// 1. Try Google Search Grounding with gemini-2.5-flash
 	if googleToken != "" && isAntigravity && hasActiveAccount {
-		results, summary, err := searchWithGoogleGrounding(ctx, query, googleToken, projectID, httpClient, antigravityUserAgent)
+		results, summary, err := searchWithGoogleGrounding(ctx, query, googleToken, projectID, httpClient, antigravityUserAgent, email)
 		if err == nil && len(results) > 0 {
 			return results, summary, nil
 		}

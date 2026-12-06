@@ -108,6 +108,35 @@ func TestFetchAvailableModels_SkipsUnusableAccounts(t *testing.T) {
 	}
 }
 
+// TestFetchAvailableModels_TOSViolationDisablesAccount proves
+// AUDIT_ACCOUNT_BANS_FULL_2026-12-06.md's fix: this loop used to ignore a
+// 403 entirely (no cooldown, no disable) and keep retrying the other
+// hosts with the same rejected account every 10-minute cron cycle.
+func TestFetchAvailableModels_TOSViolationDisablesAccount(t *testing.T) {
+	resetCatalog(t)
+	seedAccounts(t, catalogAccount("cat-tos@example.com"))
+	var calls int
+	withStubbedHTTPClient(t, roundTripperFunc(func(r *http.Request) (*http.Response, error) {
+		// Only count/403 the call this test is actually about — see the
+		// identical filter in TestFetchAvailableModels_StaggersCallsAcrossAccounts.
+		if !strings.Contains(r.URL.String(), "fetchAvailableModels") {
+			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{}`)), Header: http.Header{}}, nil
+		}
+		calls++
+		return &http.Response{StatusCode: 403, Body: io.NopCloser(strings.NewReader(`{"error":{"code":403,"status":"PERMISSION_DENIED","details":[{"reason":"TOS_VIOLATION"}]}}`)), Header: http.Header{}}, nil
+	}))
+	if _, err := globalAccountManager.FetchAvailableModels(true); err == nil {
+		t.Fatal("expected an error")
+	}
+	if calls != 1 {
+		t.Fatalf("a TOS_VIOLATION 403 must stop trying the other hosts, got %d calls", calls)
+	}
+	got, _ := globalAccountManager.GetAccount("cat-tos@example.com")
+	if !got.Disabled {
+		t.Fatal("a TOS_VIOLATION 403 during fetchAvailableModels must disable the account outright")
+	}
+}
+
 func TestFetchAvailableModels_FallsToTheNextAccountWhenARefreshFails(t *testing.T) {
 	resetCatalog(t)
 	stale := &Record{Email: "cat-stale@example.com", RefreshToken: "bad", ExpiresAt: time.Now().Add(-time.Hour)}
@@ -172,6 +201,14 @@ func TestFetchAvailableModels_StaggersCallsAcrossAccounts(t *testing.T) {
 	var mu sync.Mutex
 	var times []time.Time
 	withStubbedHTTPClient(t, roundTripperFunc(func(r *http.Request) (*http.Response, error) {
+		// Only count the call this test is actually about: a stray
+		// background goroutine from an earlier test's triggerProjectIDProbe
+		// (loadCodeAssist/onboardUser — not guarded by testing.Testing(),
+		// since projectid_test.go tests it directly) can still land on
+		// this stub under `go test -shuffle=on` and inflate a raw count.
+		if !strings.Contains(r.URL.String(), "fetchAvailableModels") {
+			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{}`)), Header: http.Header{}}, nil
+		}
 		mu.Lock()
 		times = append(times, time.Now())
 		mu.Unlock()

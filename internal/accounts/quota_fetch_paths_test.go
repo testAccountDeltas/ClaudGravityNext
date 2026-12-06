@@ -60,6 +60,24 @@ func TestFetchQuota_TokenRefreshFailureIsRecorded(t *testing.T) {
 	}
 }
 
+// TestFetchQuota_TOSViolationDisablesAccountOnlyAfterLoopExhausted proves
+// AUDIT_ACCOUNT_BANS_FULL_2026-12-06.md's fix: a 403 that persists across
+// every host/payload combination disables the account outright (not just
+// RecordAccountError with no CooldownUntil, which left it in rotation).
+func TestFetchQuota_TOSViolationDisablesAccountOnlyAfterLoopExhausted(t *testing.T) {
+	seedAccounts(t, fqAcc("fq-tos@example.com", fallbackProjectID))
+	quotaServer(t, func(int, quotaCall) (int, string, error) {
+		return 403, `{"error":{"code":403,"status":"PERMISSION_DENIED","details":[{"reason":"TOS_VIOLATION"}]}}`, nil
+	})
+	if err := globalAccountManager.FetchQuota("fq-tos@example.com"); err == nil {
+		t.Fatal("expected an error")
+	}
+	got, _ := globalAccountManager.GetAccount("fq-tos@example.com")
+	if !got.Disabled {
+		t.Fatal("a TOS_VIOLATION 403 that exhausts every host/payload must disable the account outright")
+	}
+}
+
 func TestFetchQuota_ProjectPayloadFirstThenEmptyOnRejection(t *testing.T) {
 	seedAccounts(t, fqAcc("fq-proj@example.com", "real-project-1"))
 	calls := quotaServer(t, func(n int, _ quotaCall) (int, string, error) {
