@@ -185,7 +185,7 @@ func TestResolveTieringAndEffort_OpusMaxEffort(t *testing.T) {
 
 func TestResolveTieringAndEffort_NoThinkingFieldMeansZeroBudget(t *testing.T) {
 	for _, m := range []string{"claude-opus-4-5", "claude-sonnet-4-5", "claude-haiku-4-5", "opus"} {
-		for _, class := range []string{"main", "auxiliary", "subagent"} {
+		for _, class := range []string{"main", "subagent"} {
 			for _, effort := range []string{"", "low", "high", "max"} {
 				req := map[string]interface{}{"model": m}
 				if effort != "" {
@@ -194,6 +194,28 @@ func TestResolveTieringAndEffort_NoThinkingFieldMeansZeroBudget(t *testing.T) {
 				if _, budget := ResolveTieringAndEffort(req, class, "main"); budget != 0 {
 					t.Errorf("model=%s class=%s effort=%q: no thinking field must give budget 0, got %d", m, class, effort, budget)
 				}
+			}
+		}
+	}
+}
+
+// TestResolveTieringAndEffort_AuxiliaryForcesLowThinkingEvenWithoutAThinkingField
+// proves the one deliberate exception to the rule above: a live traffic
+// capture (captures_live_2026-12-06 in the agyCli reference) showed the
+// real client's own title/summary generator (requestType "checkpoint")
+// sends thinkingConfig {includeThoughts:true, thinkingLevel:"LOW"}
+// unconditionally, even though Claude Code's own auxiliary title/summary
+// calls never set a "thinking" field at all — so "auxiliary" must still
+// get the cheap 2048 budget here, unlike every other class.
+func TestResolveTieringAndEffort_AuxiliaryForcesLowThinkingEvenWithoutAThinkingField(t *testing.T) {
+	for _, m := range []string{"claude-opus-4-5", "claude-sonnet-4-5", "claude-haiku-4-5", "opus"} {
+		for _, effort := range []string{"", "low", "high", "max"} {
+			req := map[string]interface{}{"model": m}
+			if effort != "" {
+				req["output_config"] = map[string]interface{}{"effort": effort}
+			}
+			if _, budget := ResolveTieringAndEffort(req, "auxiliary", "main"); budget != 2048 {
+				t.Errorf("model=%s class=auxiliary effort=%q: no thinking field must still force the cheap 2048 budget, got %d", m, effort, budget)
 			}
 		}
 	}

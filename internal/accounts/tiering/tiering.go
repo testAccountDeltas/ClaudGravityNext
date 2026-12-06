@@ -329,7 +329,20 @@ func ResolveTieringAndEffort(claudeReqJSON map[string]interface{}, reqClass stri
 		}
 	}
 	if !thinkingOn {
-		budget = 0
+		if cheap {
+			// Confirmed against a live traffic capture (captures_live_
+			// 2026-12-06 in the agyCli reference): the real client's own
+			// title generator (requestType "checkpoint", system prompt
+			// "You are a conversation title generator", model gemini-3.5-
+			// flash-lite) sends thinkingConfig {includeThoughts:true,
+			// thinkingLevel:"LOW"} unconditionally — Claude Code's own
+			// title/summary auxiliary calls never set a "thinking" field
+			// at all, so without this override the budget collapsed to 0
+			// and diverged from the real client's wire behavior here.
+			budget = cheapThinkingBudget
+		} else {
+			budget = 0
+		}
 	} else if cheap && (budget < 0 || budget > cheapThinkingBudget) {
 		budget = cheapThinkingBudget
 	} else if midClass && (budget < 0 || budget > midThinkingBudget) {
