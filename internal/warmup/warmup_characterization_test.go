@@ -122,6 +122,42 @@ func TestWrapAntigravityPayload_SessionIDStableAcrossCalls(t *testing.T) {
 	}
 }
 
+// TestWrapAntigravityPayload_UsedClaudeLabelsFollowTheResolvedModel proves
+// labels.used_claude/used_claude_conservative/used_non_gemini_model track
+// the ACTUAL resolved model for this call, not the client's origin —
+// confirmed against two live traffic captures: an all-Gemini session had
+// all three "false" throughout, and a claude-opus-5-5-medium session had
+// all three "true" throughout (used_claude_conservative always matching
+// used_claude exactly in both).
+func TestWrapAntigravityPayload_UsedClaudeLabelsFollowTheResolvedModel(t *testing.T) {
+	payload := []byte(`{"contents":[]}`)
+	for _, tc := range []struct {
+		model               string
+		wantClaude, wantNon bool
+	}{
+		{"gemini-4-hydrogen-medium", false, false},
+		{"claude-opus-5-5-medium", true, true},
+	} {
+		wrapped := WrapAntigravityPayload(tc.model, payload, "", 0, "", WrapOptions{})
+		if got := gjson.GetBytes(wrapped, "request.labels.used_claude").String(); got != boolStr(tc.wantClaude) {
+			t.Errorf("%s: used_claude = %q, want %q", tc.model, got, boolStr(tc.wantClaude))
+		}
+		if got := gjson.GetBytes(wrapped, "request.labels.used_claude_conservative").String(); got != boolStr(tc.wantClaude) {
+			t.Errorf("%s: used_claude_conservative = %q, want %q", tc.model, got, boolStr(tc.wantClaude))
+		}
+		if got := gjson.GetBytes(wrapped, "request.labels.used_non_gemini_model").String(); got != boolStr(tc.wantNon) {
+			t.Errorf("%s: used_non_gemini_model = %q, want %q", tc.model, got, boolStr(tc.wantNon))
+		}
+	}
+}
+
+func boolStr(b bool) string {
+	if b {
+		return "true"
+	}
+	return "false"
+}
+
 // TestWrapAntigravityPayload_CascadeIdentityDrivesRequestIDAndLabels proves
 // the WrapOptions.Cascade identity (cascade_id/trajectory_id/step) flows
 // through into both requestId's segments and the labels block exactly as

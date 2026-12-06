@@ -121,19 +121,21 @@ func WrapAntigravityPayload(modelName string, payload []byte, projectID string, 
 	template, _ = sjson.SetRaw(template, "request", requestRaw)
 
 	// labels: metadata-only block attached to every real generateContent
-	// call (docs/22 in the agyCli reference). model_enum/used_claude* have
-	// no confirmed production mapping (the capture used Gemini models
-	// throughout, so used_claude/used_non_gemini_model were "false" the
-	// whole session — the true value for a Claude-backed call is still
-	// unconfirmed) — kept as a best-effort approximation, not a claim of
-	// exact semantics. last_execution_id (present from a trajectory's 3rd
-	// call onward, changing every few calls in the capture) is omitted
-	// entirely rather than guessed: its real trigger wasn't identifiable
-	// from a single capture.
-	usedNonGemini := "true"
-	if strings.Contains(modelName, "gemini") {
-		usedNonGemini = "false"
-	}
+	// call (docs/22 in the agyCli reference). used_claude/used_claude_
+	// conservative/used_non_gemini_model are driven by the ACTUAL resolved
+	// model for this call, not by the client's origin: a capture with
+	// Gemini models showed all three "false" throughout; a second capture
+	// using claude-opus-5-5-medium showed all three "true" throughout, with
+	// used_claude_conservative always matching used_claude exactly in both
+	// captures. model_enum has no confirmed general mapping (only two
+	// points are known: a Gemini model and claude-opus-5-5-medium each got
+	// their own placeholder enum) so the plain model name is kept as a
+	// best-effort stand-in. last_execution_id (present from partway through
+	// a trajectory onward, stable across several calls, then changing) is
+	// still omitted: its real trigger wasn't identifiable from either
+	// capture.
+	usedClaude := strings.Contains(modelName, "claude")
+	usedNonGemini := !strings.Contains(modelName, "gemini")
 	template, _ = sjson.Set(template, "request.labels.cascade_id", casc.CascadeID)
 	template, _ = sjson.Set(template, "request.labels.root_cascade_id", casc.RootCascadeID)
 	template, _ = sjson.Set(template, "request.labels.trajectory_id", casc.TrajectoryID)
@@ -141,9 +143,9 @@ func WrapAntigravityPayload(modelName string, payload []byte, projectID string, 
 	template, _ = sjson.Set(template, "request.labels.request_id", casc.TrajectoryID+"-"+strconv.Itoa(casc.Step))
 	template, _ = sjson.Set(template, "request.labels.model_enum", modelName)
 	template, _ = sjson.Set(template, "request.labels.trajectory_source", "CORTEX_TRAJECTORY_SOURCE_CLI")
-	template, _ = sjson.Set(template, "request.labels.used_claude", "true")
-	template, _ = sjson.Set(template, "request.labels.used_claude_conservative", "false")
-	template, _ = sjson.Set(template, "request.labels.used_non_gemini_model", usedNonGemini)
+	template, _ = sjson.Set(template, "request.labels.used_claude", strconv.FormatBool(usedClaude))
+	template, _ = sjson.Set(template, "request.labels.used_claude_conservative", strconv.FormatBool(usedClaude))
+	template, _ = sjson.Set(template, "request.labels.used_non_gemini_model", strconv.FormatBool(usedNonGemini))
 	if opts.SubagentType != "" && casc.RootCascadeID != "" && casc.RootCascadeID != casc.CascadeID {
 		template, _ = sjson.Set(template, "request.labels.parent_cascade_id", casc.RootCascadeID)
 		template, _ = sjson.Set(template, "request.labels.subagent_type", opts.SubagentType)
