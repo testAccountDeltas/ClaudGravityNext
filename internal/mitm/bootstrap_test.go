@@ -106,7 +106,7 @@ func TestHandleBootstrapSpoof_ModelEntitlements(t *testing.T) {
 		"claude-3-haiku-20240307", "claude-3-sonnet-20240229",
 		"claude-opus-4-0", "claude-opus-4-5", "claude-opus-4-6",
 		// Gemini models
-		"gemini-2.5-pro", "gemini-2.5-flash", "gemini-3.8-flash-tiered",
+		"gemini-2.5-pro", "gemini-2.5-flash", "gemini-3.5-flash-lite",
 		"gemini-4-hydrogen-tiered-xhigh", "gemini-4-hydrogen-high", "gemini-4-hydrogen-xhigh",
 	}
 

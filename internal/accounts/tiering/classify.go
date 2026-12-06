@@ -86,14 +86,22 @@ func ClassifyRequestClass(reqClass, model string, maxTokens int64, hasTools bool
 	if hasTools || maxTokens <= 0 {
 		return reqClass
 	}
-	marker := HasAuxiliaryMarker(systemText) || HasAuxiliaryMarker(messagesText)
+	// systemMarker alone (not messagesText) feeds the unconstrained
+	// haiku&&marker branch below: the system prompt is Claude Code's own
+	// injected instruction, short and controlled, while messagesText is
+	// arbitrary conversation content with no size bound in that branch —
+	// AUDIT_PROJECT_2026-12-06.md finding #3: a long haiku chat that
+	// merely mentions a word like "classifier" anywhere would otherwise
+	// be misclassified as auxiliary/checkpoint regardless of size.
+	systemMarker := HasAuxiliaryMarker(systemText)
+	anyMarker := systemMarker || HasAuxiliaryMarker(messagesText)
 	haiku := ModelFamily(NormalizeModelID(model)) == "haiku"
 	switch {
 	case maxTokens <= 64:
 		return "auxiliary"
-	case marker && maxTokens <= 512:
+	case anyMarker && maxTokens <= 512:
 		return "auxiliary"
-	case haiku && marker:
+	case haiku && systemMarker:
 		return "auxiliary"
 	}
 	return reqClass

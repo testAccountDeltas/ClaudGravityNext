@@ -10,9 +10,12 @@ import (
 	"testing"
 )
 
-// MaxFileLineCeiling is the hard ceiling of 400 lines per production file
-// specified in CLAUDE.md Part 4.1 (target 80-250 lines, hard ceiling 400).
-const MaxFileLineCeiling = 400
+// MaxFileLineCeiling is the hard ceiling of 600 lines per production file
+// specified in CLAUDE.md Part 4.1 (target 80-350 lines, hard ceiling 600;
+// raised from 400 per AUDIT_PROJECT_2026-12-06.md finding #1 — several
+// core files kept sitting a few lines under 400, forcing artificial
+// splits on every small bugfix).
+const MaxFileLineCeiling = 600
 
 func TestFileSizeCeiling(t *testing.T) {
 	// Root of repository is two levels up from internal/ci

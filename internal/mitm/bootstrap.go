@@ -192,7 +192,7 @@ var staticBootstrapModels = []string{
 	"claude-3-haiku-20240307", "claude-3-sonnet-20240229",
 	"claude-3-opus-20240229", "claude-3-opus-latest",
 	// Gemini models
-	"gemini-2.5-pro", "gemini-2.5-flash", "gemini-3.8-flash-tiered",
+	"gemini-2.5-pro", "gemini-2.5-flash", "gemini-3.5-flash-lite",
 	"gemini-4-hydrogen-tiered-xhigh", "gemini-4-hydrogen-high", "gemini-4-hydrogen-xhigh",
 	// Other supported models/aliases
 	"gpt-oss-120b-medium",

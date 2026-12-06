@@ -113,3 +113,23 @@ func TestExtractMessagesText(t *testing.T) {
 		t.Fatalf("expected both message texts extracted, got %q", got)
 	}
 }
+
+// TestClassifyRequestClass_LongHaikuChatMentioningAMarkerWordStaysMain
+// proves AUDIT_PROJECT_2026-12-06.md finding #3: a long, ordinary haiku
+// conversation that happens to mention a marker word (e.g. "classifier")
+// somewhere in its history must NOT be misclassified as auxiliary - only
+// a markER match in the (short, Claude-Code-controlled) system prompt
+// may feed the unconstrained haiku branch; a match in arbitrary message
+// content only counts when the request is also small (maxTokens<=512).
+func TestClassifyRequestClass_LongHaikuChatMentioningAMarkerWordStaysMain(t *testing.T) {
+	longChat := strings.Repeat("ordinary conversation text. ", 200) + "by the way, what's a classifier?"
+	if got := ClassifyRequestClass("", "claude-haiku-4-5", 4096, false, "You are a helpful coding assistant.", longChat); got != "" {
+		t.Errorf("long haiku chat mentioning a marker word = %q, want unclassified (main)", got)
+	}
+	// The same marker word IN THE SYSTEM PROMPT still counts, regardless
+	// of maxTokens - that's Claude Code's own controlled instruction, not
+	// arbitrary conversation content.
+	if got := ClassifyRequestClass("", "claude-haiku-4-5", 4096, false, "You are a classifier.", ""); got != "auxiliary" {
+		t.Errorf("system-prompt marker on haiku = %q, want auxiliary", got)
+	}
+}

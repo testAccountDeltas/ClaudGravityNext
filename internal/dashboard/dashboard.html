@@ -1159,7 +1159,7 @@ table.clean-table tr:hover td {
         <div class="form-group">
           <label class="form-label">Sonnet (claude-sonnet-*)</label>
           <select id="overrideSonnetSelect" class="form-control">
-            <option value="">По умолчанию (gemini-3.8-flash-tiered · бюджет по effort)</option>
+            <option value="">По умолчанию (gemini-3.5-flash-lite · бюджет по effort)</option>
             <option value="auto">auto — Авто (доступный нативный Claude, иначе Gemini)</option>
           </select>
         </div>
@@ -1173,7 +1173,7 @@ table.clean-table tr:hover td {
         <div class="form-group">
           <label class="form-label">Fable (claude-fable-*)</label>
           <select id="overrideFableSelect" class="form-control">
-            <option value="">По умолчанию (gemini-3.8-flash-tiered · бюджет по effort)</option>
+            <option value="">По умолчанию (gemini-3.5-flash-lite · бюджет по effort)</option>
             <option value="auto">auto — Авто (доступный нативный Claude, иначе Gemini)</option>
           </select>
         </div>
@@ -2580,9 +2580,9 @@ function renderGatewayModels() {
 
 function renderModelOverrides() {
   const familyConfigs = [
-    { fam: 'sonnet', elId: 'overrideSonnetSelect', defLabel: 'По умолчанию (gemini-3.8-flash-tiered · бюджет по effort)' },
+    { fam: 'sonnet', elId: 'overrideSonnetSelect', defLabel: 'По умолчанию (gemini-3.5-flash-lite · бюджет по effort)' },
     { fam: 'opus',   elId: 'overrideOpusSelect',   defLabel: 'По умолчанию (gemini-4-hydrogen · выбор тира по effort)' },
-    { fam: 'fable',  elId: 'overrideFableSelect',  defLabel: 'По умолчанию (gemini-3.8-flash-tiered · бюджет по effort)' },
+    { fam: 'fable',  elId: 'overrideFableSelect',  defLabel: 'По умолчанию (gemini-3.5-flash-lite · бюджет по effort)' },
     { fam: 'haiku',  elId: 'overrideHaikuSelect',  defLabel: 'По умолчанию (gemini-3.5-flash-lite / 2.5-flash)' },
   ];
 
