@@ -74,7 +74,8 @@ func handleAPISessionDetail(w http.ResponseWriter, r *http.Request) {
 	id := r.URL.Query().Get("id")
 	w.Header().Set("Content-Type", "application/json")
 	if id == "" {
-		http.Error(w, `{"error":"missing required query param: id"}`, http.StatusBadRequest)
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = w.Write([]byte(`{"error":"missing required query param: id"}`))
 		return
 	}
 

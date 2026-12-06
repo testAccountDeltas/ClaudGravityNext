@@ -4,9 +4,12 @@ import (
 	"context"
 	"io"
 	"net/http"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"claudgravity/internal/requestlog"
 )
 
 const firstChunk = "data: {\"response\":{\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\"first words\"}]}}]}}\n\n"
@@ -59,6 +62,36 @@ func TestMidStream_WatchdogStall_Reports504(t *testing.T) {
 		t.Fatalf("idle watchdog stall after content must be 504, not retried: ok=%v attempts=%d status=%d", r.ok, r.attempts, r.status)
 	}
 	assertTerminalError(t, r.body)
+}
+
+// TestMidStream_WatchdogStall_LogsThinkingBudgetAndEffort proves
+// AUDIT_DEEP_2026-12-07.md finding #3: runStreamingAttempt's logFailure
+// closure must carry Params.ThinkingBudget/Effort into the requestlog
+// row, same as every successful/non-streaming path already does -
+// previously this failure path silently zeroed both fields.
+func TestMidStream_WatchdogStall_LogsThinkingBudgetAndEffort(t *testing.T) {
+	t.Cleanup(SetWatchdogForTest(5*time.Millisecond, 120*time.Millisecond))
+	if err := requestlog.InitLogStore(filepath.Join(t.TempDir(), "test.db")); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(requestlog.Close)
+
+	r := runExec(t, execOpts{streaming: true, thinkingBudget: 8192, effort: "high",
+		up: func(n int, req *http.Request, _ string) (*http.Response, error) {
+			return okResp(newCtxBody(req.Context(), "hang", nil, firstChunk)), nil
+		}})
+	if !r.ok || r.status != 504 {
+		t.Fatalf("setup: ok=%v status=%d", r.ok, r.status)
+	}
+
+	logs, _ := requestlog.Query("", "", "", "", false, 10)
+	if len(logs) == 0 {
+		t.Fatal("expected the watchdog-stall failure to be logged")
+	}
+	last := logs[0]
+	if last.ThinkingBudget != 8192 || last.Effort != "high" {
+		t.Fatalf("logged ThinkingBudget/Effort = %d/%q, want 8192/\"high\"", last.ThinkingBudget, last.Effort)
+	}
 }
 
 func TestMidStream_ClientCancelAfterContent_Reports499(t *testing.T) {

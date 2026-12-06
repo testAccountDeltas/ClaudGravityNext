@@ -137,3 +137,47 @@ func TestStore_ConcurrentAddClearClose(t *testing.T) {
 	s.Add(RequestLog{Account: "after-close"}) // must be a silent no-op
 	s.Clear()
 }
+
+// TestQuery_IsSafeWhenClosed proves AUDIT_DEEP_2026-12-07.md finding #1:
+// Query/QuerySessions/GetSessionDetail's s.db==nil check now runs under
+// the same s.mu they share with Close()'s s.db=nil write, so a closed
+// store returns the zero value instead of racing on s.db (and, under
+// the old pre-lock check, risking a nil *sql.DB panic).
+func TestQuery_IsSafeWhenClosed(t *testing.T) {
+	s := newTestStore(t)
+	s.Close()
+	if logs, stats := s.Query("", "", "", "", false, 10); len(logs) != 0 || stats.TotalRequests != 0 {
+		t.Fatalf("Query on a closed store must return the zero value, got %v %+v", logs, stats)
+	}
+	if sessions := s.QuerySessions(10); len(sessions) != 0 {
+		t.Fatalf("QuerySessions on a closed store must return empty, got %v", sessions)
+	}
+	if summary, logs := s.GetSessionDetail("s"); summary != nil || logs != nil {
+		t.Fatalf("GetSessionDetail on a closed store must return nil, nil, got %v %v", summary, logs)
+	}
+}
+
+// TestStore_ConcurrentQueryAndClose stresses Query/QuerySessions racing
+// against a concurrent Close() — the exact race AUDIT_DEEP_2026-12-07.md
+// finding #1 flagged (s.db==nil checked before acquiring the lock Close()
+// takes to set it). Run with -race to confirm no data race is reported.
+func TestStore_ConcurrentQueryAndClose(t *testing.T) {
+	s := newTestStore(t)
+	s.Add(RequestLog{Account: "a", SessionID: "s", Model: "m"})
+	var wg sync.WaitGroup
+	for i := 0; i < 50; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			switch {
+			case i == 25:
+				s.Close()
+			case i%2 == 0:
+				s.Query("", "", "", "", false, 10)
+			default:
+				s.QuerySessions(10)
+			}
+		}(i)
+	}
+	wg.Wait()
+}

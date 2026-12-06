@@ -7,6 +7,7 @@ package requestlog
 import (
 	"net/http"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 )
@@ -191,4 +192,43 @@ func TestSetBroadcaster_CalledOnAdd(t *testing.T) {
 	if fb.logCalls != 1 {
 		t.Fatalf("expected exactly 1 BroadcastLog call, got %d", fb.logCalls)
 	}
+}
+
+// TestSetBroadcaster_ConcurrentWithAddIsSafe proves AUDIT_DEEP_2026-12-
+// 07.md finding #2: SetBroadcaster(nil) racing with Add()'s background
+// goroutine reading the broadcaster must never panic — getBroadcaster()
+// snapshots it under broadcasterMu.RLock() before the "!= nil" check,
+// instead of the package variable being read unsynchronized. Run with
+// -race to confirm no data race is reported.
+type countingBroadcaster struct {
+	mu   sync.Mutex
+	logs int
+}
+
+func (c *countingBroadcaster) BroadcastLog(entry *RequestLog) {
+	c.mu.Lock()
+	c.logs++
+	c.mu.Unlock()
+}
+func (c *countingBroadcaster) BroadcastSessionsUpdate() {}
+
+func TestSetBroadcaster_ConcurrentWithAddIsSafe(t *testing.T) {
+	s := newTestStore(t)
+	t.Cleanup(func() { SetBroadcaster(nil) })
+	fb := &countingBroadcaster{}
+
+	var wg sync.WaitGroup
+	for i := 0; i < 50; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			if i%2 == 0 {
+				SetBroadcaster(fb)
+			} else {
+				SetBroadcaster(nil)
+			}
+			s.Add(RequestLog{SessionID: "sess-race", Status: 200})
+		}(i)
+	}
+	wg.Wait()
 }

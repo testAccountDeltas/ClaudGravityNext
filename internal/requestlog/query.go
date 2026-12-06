@@ -23,11 +23,15 @@ type LogStats struct {
 }
 
 func (s *SQLiteLogStore) Query(keyFilter, accountFilter, sessionFilter, agentFilter string, onlyErrors bool, limit int) ([]RequestLog, LogStats) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	// s.db==nil must be checked under the same lock Close() takes to set
+	// it — a check before RLock() races with a concurrent Close() and can
+	// panic on a nil *sql.DB (and is a data race either way). See
+	// AUDIT_DEEP_2026-12-07.md finding #1.
 	if s.db == nil {
 		return []RequestLog{}, LogStats{}
 	}
-	s.mu.RLock()
-	defer s.mu.RUnlock()
 
 	if limit <= 0 || limit > 500 {
 		limit = 100

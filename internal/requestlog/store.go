@@ -95,12 +95,30 @@ type Broadcaster interface {
 	BroadcastSessionsUpdate()
 }
 
-var broadcaster Broadcaster
+var (
+	broadcasterMu sync.RWMutex
+	broadcaster   Broadcaster
+)
 
 // SetBroadcaster wires a dashboard (or any other) subscriber in. Safe to
 // leave unset — Add() simply skips broadcasting, as nothing in this
-// package or its tests requires a dashboard to exist.
-func SetBroadcaster(b Broadcaster) { broadcaster = b }
+// package or its tests requires a dashboard to exist. Guarded by
+// broadcasterMu (same pattern as accounts/pool.go's own broadcaster):
+// a plain package-level variable read inside Add()'s background
+// goroutine raced with a concurrent SetBroadcaster(nil), risking a
+// data race and a nil-pointer dereference past the "!= nil" check —
+// AUDIT_DEEP_2026-12-07.md finding #2.
+func SetBroadcaster(b Broadcaster) {
+	broadcasterMu.Lock()
+	broadcaster = b
+	broadcasterMu.Unlock()
+}
+
+func getBroadcaster() Broadcaster {
+	broadcasterMu.RLock()
+	defer broadcasterMu.RUnlock()
+	return broadcaster
+}
 
 func InitLogStore(dbPath string) error {
 	if dbPath == "" {
@@ -282,10 +300,10 @@ func (s *SQLiteLogStore) Add(entry RequestLog) {
 	)
 	s.mu.RUnlock()
 
-	if broadcaster != nil {
+	if b := getBroadcaster(); b != nil {
 		go func(e RequestLog) {
-			broadcaster.BroadcastLog(&e)
-			broadcaster.BroadcastSessionsUpdate()
+			b.BroadcastLog(&e)
+			b.BroadcastSessionsUpdate()
 		}(entry)
 	}
 }

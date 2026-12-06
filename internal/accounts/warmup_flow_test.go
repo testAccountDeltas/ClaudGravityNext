@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/tidwall/gjson"
+
 	"claudgravity/internal/warmup"
 )
 
@@ -165,6 +167,30 @@ func TestWarmupSingleAccount_SkipsDisabledAccount(t *testing.T) {
 	}))
 	if _, err := globalAccountManager.WarmupSingleAccount(context.Background(), a.Email); err == nil || !strings.Contains(err.Error(), "disabled") {
 		t.Fatalf("err = %v, want disabled error", err)
+	}
+}
+
+// TestWarmupSingleAccount_UsesGemini35FlashLite proves AUDIT_DEEP_2026-
+// 12-07.md finding #4: the warmup probe must target gemini-3.5-flash-
+// lite, not the retired gemini-2.5-flash websearch/grounding.go already
+// moved off of.
+func TestWarmupSingleAccount_UsesGemini35FlashLite(t *testing.T) {
+	a := warmAcc("wu-model@example.com")
+	seedAccounts(t, a)
+	var gotModel string
+	withStubbedHTTPClient(t, roundTripperFunc(func(r *http.Request) (*http.Response, error) {
+		if strings.HasSuffix(r.URL.Path, "/v1internal:generateContent") {
+			b, _ := io.ReadAll(r.Body)
+			gotModel = gjson.GetBytes(b, "model").String()
+			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{}`)), Header: http.Header{}}, nil
+		}
+		return &http.Response{StatusCode: 404, Body: io.NopCloser(strings.NewReader(`?`)), Header: http.Header{}}, nil
+	}))
+	if _, err := globalAccountManager.WarmupSingleAccount(context.Background(), a.Email); err != nil {
+		t.Fatalf("err = %v", err)
+	}
+	if gotModel != "gemini-3.5-flash-lite" {
+		t.Fatalf("warmup model = %q, want gemini-3.5-flash-lite", gotModel)
 	}
 }
 

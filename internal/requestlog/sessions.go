@@ -60,11 +60,13 @@ type SessionSummary struct {
 }
 
 func (s *SQLiteLogStore) QuerySessions(limit int) []SessionSummary {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	// Checked under the lock — see query.go's Query for why a pre-lock
+	// check races with Close() (AUDIT_DEEP_2026-12-07.md finding #1).
 	if s.db == nil {
 		return []SessionSummary{}
 	}
-	s.mu.RLock()
-	defer s.mu.RUnlock()
 
 	if limit <= 0 || limit > 100 {
 		limit = 50
@@ -164,11 +166,16 @@ func (s *SQLiteLogStore) QuerySessions(limit int) []SessionSummary {
 // errors), where silently truncating the timeline would hide exactly the
 // failure being checked for.
 func (s *SQLiteLogStore) GetSessionDetail(sessionID string) (*SessionSummary, []RequestLog) {
-	if s.db == nil || sessionID == "" {
+	if sessionID == "" {
 		return nil, nil
 	}
 	s.mu.RLock()
 	defer s.mu.RUnlock()
+	// Checked under the lock — see query.go's Query for why a pre-lock
+	// check races with Close() (AUDIT_DEEP_2026-12-07.md finding #1).
+	if s.db == nil {
+		return nil, nil
+	}
 
 	summaryQuery := `
 	SELECT

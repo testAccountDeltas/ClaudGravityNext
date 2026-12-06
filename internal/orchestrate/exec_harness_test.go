@@ -43,6 +43,12 @@ type execOpts struct {
 	// reqClass is passed through to ConvertClaudeRequestToGemini/Params —
 	// "" (the default) matches every prior test's behavior unchanged.
 	reqClass string
+	// thinkingBudget/effort are passed through to Params.ThinkingBudget/
+	// Params.Effort — 0/"" (the default) matches every prior test's
+	// behavior unchanged. Lets a test prove these survive a failure
+	// path's requestlog.Add call (AUDIT_DEEP_2026-12-07.md finding #3).
+	thinkingBudget int
+	effort         string
 }
 
 type execRes struct {
@@ -126,7 +132,7 @@ func runExec(t *testing.T, o execOpts) execRes {
 		ServerCfg: config.ServerConfig{PanicTimeoutSeconds: o.panic, TTFTTimeoutSeconds: o.ttft, ReadTimeoutSeconds: 5, MaxStreamDurationSeconds: 10},
 		ModelName: "claude-sonnet-4-5", IsStreaming: o.streaming, IsAntigravity: !o.direct, PrefillText: tr.PrefillText, SuppressToolCalls: o.suppressTools,
 		SyntheticReasonTools: tr.SyntheticReasonTools, ReverseToolNameMap: tr.ReverseToolNameMap, RawClaudeBody: []byte(o.claude),
-		AgentType: o.reqClass, IsCheckpoint: tr.IsCheckpoint}
+		AgentType: o.reqClass, IsCheckpoint: tr.IsCheckpoint, ThinkingBudget: o.thinkingBudget, Effort: o.effort}
 	st := &reqctx.State{StartedAt: time.Now(), ResolvedModelName: tr.ResolvedModel, GeminiBody: tr.GeminiBody, EstInputTokens: tr.EstimatedInputTokens}
 	rec := httptest.NewRecorder()
 	res.ok, res.status, res.err = (&Orchestrator{}).Execute(o.ctx, p, st, rec)

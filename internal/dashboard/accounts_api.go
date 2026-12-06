@@ -13,6 +13,18 @@ import (
 	"claudgravity/internal/accounts"
 )
 
+// writeJSONError writes a JSON-shaped error body with the matching
+// Content-Type — unlike http.Error, which unconditionally overwrites
+// Content-Type to "text/plain; charset=utf-8" even when the caller
+// already set (or is about to write) a JSON body, leaving every JSON
+// error response on this dashboard API mislabeled as plain text
+// (AUDIT_DEEP_2026-12-07.md finding #5).
+func writeJSONError(w http.ResponseWriter, status int, body string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_, _ = w.Write([]byte(body))
+}
+
 // handleAPIAccounts lists or deletes pool accounts. Listing only reads what
 // the process already holds: viewing the dashboard never calls Google. Quotas
 // are refreshed explicitly, through handleAPIRefreshQuotas.
@@ -20,11 +32,11 @@ func handleAPIAccounts(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodDelete {
 		email := r.URL.Query().Get("email")
 		if email == "" {
-			http.Error(w, `{"error":"missing required query param: email"}`, http.StatusBadRequest)
+			writeJSONError(w, http.StatusBadRequest, `{"error":"missing required query param: email"}`)
 			return
 		}
 		if err := accounts.Manager().DeleteAccount(email); err != nil {
-			http.Error(w, fmt.Sprintf(`{"error":%q}`, err.Error()), http.StatusNotFound)
+			writeJSONError(w, http.StatusNotFound, fmt.Sprintf(`{"error":%q}`, err.Error()))
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
@@ -45,12 +57,12 @@ func handleAPIAccountToggle(w http.ResponseWriter, r *http.Request) {
 	email := r.URL.Query().Get("email")
 	disabledStr := r.URL.Query().Get("disabled")
 	if email == "" || disabledStr == "" {
-		http.Error(w, `{"error":"missing email or disabled parameter"}`, http.StatusBadRequest)
+		writeJSONError(w, http.StatusBadRequest, `{"error":"missing email or disabled parameter"}`)
 		return
 	}
 	disabled := (disabledStr == "true" || disabledStr == "1")
 	if err := accounts.Manager().ToggleAccountDisabled(email, disabled); err != nil {
-		http.Error(w, fmt.Sprintf(`{"error":%q}`, err.Error()), http.StatusNotFound)
+		writeJSONError(w, http.StatusNotFound, fmt.Sprintf(`{"error":%q}`, err.Error()))
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")

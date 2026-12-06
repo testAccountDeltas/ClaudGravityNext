@@ -351,6 +351,11 @@ func TestHandleAPIAccounts_DeleteRequiresEmail(t *testing.T) {
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("got %d, want 400", rec.Code)
 	}
+	// AUDIT_DEEP_2026-12-07.md finding #5: http.Error used to force
+	// Content-Type back to text/plain even though the body is JSON.
+	if ct := rec.Header().Get("Content-Type"); ct != "application/json" {
+		t.Fatalf("Content-Type = %q, want application/json", ct)
+	}
 }
 
 func TestHandleAPIAccounts_DeleteUnknownEmailIs404(t *testing.T) {
@@ -358,6 +363,9 @@ func TestHandleAPIAccounts_DeleteUnknownEmailIs404(t *testing.T) {
 	handleAPIAccounts(rec, httptest.NewRequest(http.MethodDelete, "/api/accounts?email=nobody@example.com", nil))
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("got %d, want 404", rec.Code)
+	}
+	if ct := rec.Header().Get("Content-Type"); ct != "application/json" {
+		t.Fatalf("Content-Type = %q, want application/json", ct)
 	}
 }
 
@@ -375,6 +383,9 @@ func TestHandleAPIAccountToggle_RequiresEmailAndDisabled(t *testing.T) {
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("got %d, want 400", rec.Code)
 	}
+	if ct := rec.Header().Get("Content-Type"); ct != "application/json" {
+		t.Fatalf("Content-Type = %q, want application/json", ct)
+	}
 }
 
 // --- handleAPISessionDetail / handleAPILogs: shape-only, no DB required ----
@@ -384,6 +395,9 @@ func TestHandleAPISessionDetail_RequiresID(t *testing.T) {
 	handleAPISessionDetail(rec, httptest.NewRequest(http.MethodGet, "/api/session", nil))
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("got %d, want 400", rec.Code)
+	}
+	if ct := rec.Header().Get("Content-Type"); ct != "application/json" {
+		t.Fatalf("Content-Type = %q, want application/json", ct)
 	}
 }
 

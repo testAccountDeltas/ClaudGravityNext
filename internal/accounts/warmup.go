@@ -54,8 +54,17 @@ func (am *AccountManager) WarmupSingleAccount(ctx context.Context, email string)
 	projectID := acc.ProjectID
 	am.mu.RUnlock()
 
+	// gemini-3.5-flash-lite, not the retired gemini-2.5-flash: the same
+	// wire-fidelity gap already fixed in websearch/grounding.go
+	// (AUDIT_DEEP_2026-12-07.md finding #4) — gemini-2.5-flash is not a
+	// model the real client's own CloudCode traffic ever targets.
+	const warmupModel = "gemini-3.5-flash-lite"
+	modelEnum := ""
+	if info, ok := ModelCatalog().GetModel(warmupModel); ok {
+		modelEnum = info.UpstreamModelEnum
+	}
 	rawRequest := `{"contents":[{"role":"user","parts":[{"text":"hi"}]}],"systemInstruction":{"parts":[{"text":"You are a helpful assistant."}]}}`
-	wrapped := warmup.WrapAntigravityPayload("gemini-2.5-flash", []byte(rawRequest), projectID, 0, "", warmup.WrapOptions{})
+	wrapped := warmup.WrapAntigravityPayload(warmupModel, []byte(rawRequest), projectID, 0, "", warmup.WrapOptions{ModelEnum: modelEnum})
 
 	var lastErr error
 	var lastStatus int
