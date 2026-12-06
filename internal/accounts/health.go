@@ -56,7 +56,14 @@ func ClassifyError(status int, text string) string {
 // the condition is expected to clear (zero if unknown).
 func (am *AccountManager) RecordAccountError(email string, status int, text string, until time.Time) {
 	kind := ClassifyError(status, text)
-	text = truncateRunes(text, 300)
+	// A real Google error body (e.g. a 403 TOS_VIOLATION) carries its most
+	// actionable content — reason, appeal_url — inside a "details" array
+	// near the END of the JSON, often past 300 bytes; truncating there cut
+	// the dashboard's error box off before the appeal link, leaving only a
+	// dangling '"details": ['. 4000 bytes comfortably covers any real
+	// upstream error body seen in practice while still bounding a
+	// pathological one.
+	text = truncateRunes(text, 4000)
 	am.mu.Lock()
 	if acc, ok := am.accounts[email]; ok {
 		acc.ErrorKind = kind

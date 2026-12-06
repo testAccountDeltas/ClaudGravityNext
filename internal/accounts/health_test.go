@@ -67,14 +67,14 @@ func TestStatusFromErr_RateLimitedClassifiesAsRateLimit(t *testing.T) {
 func TestRecordAccountError_StoresFieldsAndTruncatesRuneSafe(t *testing.T) {
 	acc := &Record{Email: "h@example.com"}
 	seedAccounts(t, acc)
-	// Cyrillic letters are 2 bytes: a 2-byte rune straddles byte 300.
-	text := strings.Repeat("a", 299) + "я" + "tail"
+	// Cyrillic letters are 2 bytes: a 2-byte rune straddles byte 4000.
+	text := strings.Repeat("a", 3999) + "я" + "tail"
 	globalAccountManager.RecordAccountError(acc.Email, 429, text, acc.CooldownUntil)
 	if !utf8.ValidString(acc.ErrorDetail) {
 		t.Fatalf("ErrorDetail split a rune: %q", acc.ErrorDetail)
 	}
-	if len(acc.ErrorDetail) != 299 {
-		t.Fatalf("want 299 bytes (rune dropped whole), got %d", len(acc.ErrorDetail))
+	if len(acc.ErrorDetail) != 3999 {
+		t.Fatalf("want 3999 bytes (rune dropped whole), got %d", len(acc.ErrorDetail))
 	}
 	if acc.ErrorKind != ErrKindQuota || acc.ErrorAt.IsZero() {
 		t.Fatalf("kind/at not stored: %+v", acc)
