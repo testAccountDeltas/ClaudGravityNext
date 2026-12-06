@@ -127,8 +127,8 @@ func (am *AccountManager) RefreshAccessToken(email string) (string, error) {
 		return "", err
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	req.Header.Set("User-Agent", "google-api-nodejs-client/9.15.1")
-
+	// No explicit User-Agent: a live capture confirmed the real client
+	// uses Go's own default UA here, not a Node.js client string.
 	resp, err := httpClient().Do(req)
 	if err != nil {
 		// An audit caught that a genuine network-level failure here
@@ -308,8 +308,8 @@ func ExchangeAuthCode(code string) (*Record, error) {
 		return nil, err
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	req.Header.Set("User-Agent", "google-api-nodejs-client/9.15.1")
-
+	// No explicit User-Agent: a live capture confirmed the real client
+	// uses Go's own default UA here, not a Node.js client string.
 	resp, err := httpClient().Do(req)
 	if err != nil {
 		return nil, err
@@ -330,7 +330,8 @@ func ExchangeAuthCode(code string) (*Record, error) {
 		return nil, err
 	}
 	uReq.Header.Set("Authorization", "Bearer "+accToken)
-	uReq.Header.Set("User-Agent", AntigravityUserAgent)
+	// No explicit User-Agent: AntigravityUserAgent is specific to
+	// CloudCode-domain calls, confirmed absent on userinfo by a live capture.
 	uResp, err := httpClient().Do(uReq)
 	if err != nil {
 		return nil, err

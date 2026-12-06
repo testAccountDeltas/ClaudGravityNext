@@ -257,12 +257,14 @@ func TestStickyMap_BoundedCapacity(t *testing.T) {
 	}
 }
 
-// TestExchangeAuthCode_UserinfoCallCarriesAntigravityUserAgent proves
-// AUDIT_ACCOUNT_BANS_TOS_VIOLATION.md's BAN-10 fix: the userinfo call that
-// ExchangeAuthCode makes to resolve the new account's email carries the
-// same AntigravityUserAgent every other CloudCode/OAuth call does,
-// instead of leaving it unset (Go's default "Go-http-client/2.0").
-func TestExchangeAuthCode_UserinfoCallCarriesAntigravityUserAgent(t *testing.T) {
+// TestExchangeAuthCode_UserinfoCallLeavesUserAgentUnset proves the
+// opposite of AUDIT_ACCOUNT_BANS_TOS_VIOLATION.md's BAN-10 guess: a live
+// traffic capture (captures_live_2026-12-06 in the agyCli reference)
+// showed the real client's userinfo call carries Go's own default UA, not
+// AntigravityUserAgent — that string is specific to CloudCode-domain
+// calls (loadCodeAssist, fetchAvailableModels, ...), not Google's own
+// oauth2/userinfo endpoint.
+func TestExchangeAuthCode_UserinfoCallLeavesUserAgentUnset(t *testing.T) {
 	t.Cleanup(ResetForTest)
 	tmp := t.TempDir()
 	if err := InitAccountManager(tmp, config.ServerConfig{}); err != nil {
@@ -293,8 +295,8 @@ func TestExchangeAuthCode_UserinfoCallCarriesAntigravityUserAgent(t *testing.T) 
 	if _, err := ExchangeAuthCode("fake-code"); err != nil {
 		t.Fatalf("ExchangeAuthCode error = %v", err)
 	}
-	if userinfoUA != AntigravityUserAgent {
-		t.Fatalf("userinfo User-Agent = %q, want %q", userinfoUA, AntigravityUserAgent)
+	if userinfoUA == AntigravityUserAgent || userinfoUA != "" {
+		t.Fatalf("userinfo User-Agent = %q, want unset (Go's own default)", userinfoUA)
 	}
 }
 
