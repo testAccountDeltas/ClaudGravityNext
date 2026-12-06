@@ -16,6 +16,7 @@ import (
 
 	"claudgravity/internal/accounts"
 	"claudgravity/internal/config"
+	"claudgravity/internal/requestlog"
 )
 
 type usageBucketOut struct {
@@ -53,6 +54,7 @@ func handleUsage(cfgMgr *config.ConfigManager, w http.ResponseWriter, r *http.Re
 		}
 	}
 
+	tenantPrefix := requestlog.MaskKey(clientKey)
 	convAnchor := r.URL.Query().Get("conversation")
 	if convAnchor == "" {
 		// Claude Code's own CLI identifies a session via the
@@ -61,8 +63,14 @@ func handleUsage(cfgMgr *config.ConfigManager, w http.ResponseWriter, r *http.Re
 		// specific session fell straight through to the generic
 		// per-API-key sticky fallback below, returning the WRONG
 		// account's quota data.
+		//
+		// The anchor must be namespaced by tenantPrefix (matching how
+		// messages.go registers affinity: tenantPrefix+":"+anchor). Without
+		// the prefix, GetAffinityAccount always returns "" — the affinity
+		// map has no entry under the bare anchor — so usage always landed
+		// on StickyAccount or a random account and reported zero quota.
 		if headerSessionID := r.Header.Get("x-claude-code-session-id"); headerSessionID != "" {
-			convAnchor = accounts.DeriveConversationAnchor(nil, headerSessionID, "")
+			convAnchor = tenantPrefix + ":" + accounts.DeriveConversationAnchor(nil, headerSessionID, "")
 		}
 	}
 	email := ""

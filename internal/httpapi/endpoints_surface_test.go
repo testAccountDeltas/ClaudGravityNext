@@ -15,6 +15,7 @@ import (
 	"claudgravity/internal/accounts"
 	"claudgravity/internal/accounts/tiering"
 	"claudgravity/internal/config"
+	"claudgravity/internal/requestlog"
 	"claudgravity/internal/testutil"
 )
 
@@ -269,9 +270,13 @@ func TestUsage_ReportsTheStickyOrConversationAccountQuota(t *testing.T) {
 		t.Fatalf("buckets: %s", gjson.Get(b, "groups").Raw)
 	}
 
-	// The session header derives the same kind of anchor.
+	// The session header derives the same kind of anchor. The key in the
+	// affinity map must carry the tenant prefix, matching how messages.go
+	// registers it (tenantPrefix + ":" + anchor) — usage.go now does the
+	// same, so a bare anchor no longer matches and the test must register
+	// under the full prefixed key.
 	anchor := accounts.DeriveConversationAnchor(nil, "sess-abc", "")
-	accounts.GlobalSelector().RememberAffinity(anchor, "tu-0@example.com")
+	accounts.GlobalSelector().RememberAffinity(requestlog.MaskKey(e2eKey)+":"+anchor, "tu-0@example.com")
 	hdr := map[string]string{"x-api-key": e2eKey, "x-claude-code-session-id": "sess-abc"}
 	if _, b, _ = e.call(t, "GET", "/v1/usage", hdr, ""); gjson.Get(b, "account").String() != "tu-0@example.com" {
 		t.Fatalf("session-header account: %s", b)
