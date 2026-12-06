@@ -80,9 +80,19 @@ func serveInterceptedTLS(tlsConn *tls.Conn, handler http.Handler) {
 
 	// Drain the whole body into memory BEFORE starting the disconnect
 	// watcher below so watcher reads never steal buffered POST body bytes.
-	bodyBytes, err := io.ReadAll(req.Body)
+	// Cap at 32 MiB so an oversized request over the MITM tunnel cannot OOM
+	// the gateway (httpapi enforces 25 MiB on /v1/messages).
+	const maxMitmBodyBytes = 32 * 1024 * 1024
+	bodyBytes, err := io.ReadAll(io.LimitReader(req.Body, maxMitmBodyBytes+1))
 	if err != nil {
 		logx.LogGateway("[SuperRelay Gateway] MITM read body failed: %v", err)
+		return
+	}
+	if len(bodyBytes) > maxMitmBodyBytes {
+		logx.LogGateway("[SuperRelay Gateway] MITM request body exceeded %d bytes", maxMitmBodyBytes)
+		rw := newMitmResponseWriterWithReader(tlsConn, reader)
+		http.Error(rw, "Request Entity Too Large", http.StatusRequestEntityTooLarge)
+		rw.Close()
 		return
 	}
 	_ = req.Body.Close()

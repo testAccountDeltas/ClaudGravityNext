@@ -51,7 +51,7 @@ func handleAPIAccounts(w http.ResponseWriter, r *http.Request) {
 
 func handleAPIAccountToggle(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		writeJSONError(w, http.StatusMethodNotAllowed, `{"error":"method not allowed"}`)
 		return
 	}
 	email := r.URL.Query().Get("email")
@@ -78,7 +78,7 @@ func handleAPIRefreshQuotas(w http.ResponseWriter, r *http.Request) {
 func handleAPIWarmup(w http.ResponseWriter, r *http.Request) {
 	email := r.URL.Query().Get("email")
 	if email == "" {
-		http.Error(w, "missing email", http.StatusBadRequest)
+		writeJSONError(w, http.StatusBadRequest, `{"error":"missing email"}`)
 		return
 	}
 

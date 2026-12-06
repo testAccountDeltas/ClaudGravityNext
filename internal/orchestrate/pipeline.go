@@ -333,6 +333,7 @@ func (o *Orchestrator) execute(ctx context.Context, p *reqctx.Params, st *reqctx
 			widened, bumped := translate.BumpOutputAllowance(st.GeminiBody, baseModelName)
 			logx.LogGateway("[#%d] !! Output limit hit while thinking with no visible output; retrying once with a wider allowance (widened=%v)", p.RID, bumped)
 			st.GeminiBody = widened
+			attempt-- // do not consume the last remaining attempt before retrying
 			continue
 		}
 

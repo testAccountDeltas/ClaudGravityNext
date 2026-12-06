@@ -5,6 +5,7 @@ package dashboard
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 
 	"claudgravity/internal/accounts"
@@ -29,13 +30,13 @@ func handleAPIKeys(cfgMgr *config.ConfigManager, w http.ResponseWriter, r *http.
 			Model         string `json:"model"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-			http.Error(w, err.Error(), http.StatusBadRequest)
+			writeJSONError(w, http.StatusBadRequest, fmt.Sprintf(`{"error":%q}`, err.Error()))
 			return
 		}
 
 		key, err := cfgMgr.CreateAPIKey(req.Name, req.StickyAccount, req.Strategy, req.Model)
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			writeJSONError(w, http.StatusInternalServerError, fmt.Sprintf(`{"error":%q}`, err.Error()))
 			return
 		}
 

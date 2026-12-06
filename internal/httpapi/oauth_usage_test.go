@@ -84,3 +84,32 @@ func TestHandleOAuthUsage_RealAccountQuotasScale0To100(t *testing.T) {
 		t.Errorf("7d header = %q, want 0.65", rec.Header().Get("anthropic-ratelimit-unified-7d-utilization"))
 	}
 }
+
+func TestHandleOAuthUsage_RequiresAuthAndGet(t *testing.T) {
+	testutil.SeedAccounts(t, 1)
+	cfgMgr := newTestConfigManager(t, "sk-test-valid")
+	h := HandleOAuthUsage(cfgMgr)
+
+	for _, tc := range []struct {
+		name   string
+		method string
+		key    string
+		want   int
+	}{
+		{"missing_key", http.MethodGet, "", http.StatusUnauthorized},
+		{"wrong_key", http.MethodGet, "sk-wrong", http.StatusUnauthorized},
+		{"post_method", http.MethodPost, "sk-test-valid", http.StatusMethodNotAllowed},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(tc.method, "/api/oauth/usage", nil)
+			if tc.key != "" {
+				req.Header.Set("x-api-key", tc.key)
+			}
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, req)
+			if rec.Code != tc.want {
+				t.Fatalf("status = %d, want %d (body=%s)", rec.Code, tc.want, rec.Body.String())
+			}
+		})
+	}
+}

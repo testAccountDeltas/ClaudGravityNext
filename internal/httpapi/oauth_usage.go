@@ -39,6 +39,16 @@ func bucketToUsageWindow(b *accounts.QuotaBucket) map[string]interface{} {
 // tenants without an OAuth pool).
 func HandleOAuthUsage(cfgMgr *config.ConfigManager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			w.Header().Set("Allow", "GET")
+			WriteAnthropicError(w, http.StatusMethodNotAllowed, "invalid_request_error", "Method Not Allowed")
+			return
+		}
+		tenant, ok := authenticatedTenantFromRequest(cfgMgr, r)
+		if !ok {
+			WriteAnthropicError(w, http.StatusUnauthorized, "authentication_error", "Invalid or missing API key")
+			return
+		}
 		clientKey := r.Header.Get("x-api-key")
 		if clientKey == "" {
 			authHeader := r.Header.Get("Authorization")
@@ -47,10 +57,6 @@ func HandleOAuthUsage(cfgMgr *config.ConfigManager) http.HandlerFunc {
 			} else {
 				clientKey = authHeader
 			}
-		}
-		var tenant config.TenantConfig
-		if cfgMgr != nil {
-			tenant, _ = cfgMgr.GetTenant(clientKey)
 		}
 
 		tenantPrefix := requestlog.MaskKey(clientKey)

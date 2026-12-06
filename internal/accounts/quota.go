@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"sort"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -291,13 +292,21 @@ func (am *AccountManager) RefreshAllQuotasStaggered(minGap, maxGap time.Duration
 	}
 }
 
+var refreshAllInFlight atomic.Bool
+
 // RefreshAllQuotas refreshes every account's quota concurrently. FetchQuota
 // only ever holds am.mu for brief reads/writes, never across the actual
 // network round-trip, so refreshing N accounts one at a time bought nothing
 // but N sequential round-trips (noticeably slow on the dashboard's "Refresh
 // Quotas" button once there are more than a couple of accounts) — safe to
-// fire them all at once instead.
+// fire them all at once instead. Concurrent calls coalesce so repeated
+// dashboard clicks do not launch overlapping waves against Google.
 func (am *AccountManager) RefreshAllQuotas() {
+	if !refreshAllInFlight.CompareAndSwap(false, true) {
+		return
+	}
+	defer refreshAllInFlight.Store(false)
+
 	am.mu.RLock()
 	var emails []string
 	for e := range am.accounts {
