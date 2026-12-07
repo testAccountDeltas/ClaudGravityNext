@@ -50,7 +50,7 @@ func checkTranslateStructuralParity(rec CaptureRecord) []Violation {
 	// ThinkingBudget:-1 is this gateway's own shipped default (config.go's
 	// CreateAPIKey), not a guess.
 	tenant := config.TenantConfig{
-		DefaultModel:     "gemini-3.8-flash-tiered",
+		DefaultModel:     "gemini-3.5-flash-lite",
 		ThinkingBudget:   -1,
 		StripSearchTools: true,
 	}

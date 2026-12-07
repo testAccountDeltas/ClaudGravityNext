@@ -242,7 +242,7 @@ func TestCov_SanitizeIdempotenceGuards(t *testing.T) {
 
 func TestCov_TranslateStructuralParity(t *testing.T) {
 	reqRaw, _ := json.Marshal(claudeReqBody())
-	tenant := config.TenantConfig{DefaultModel: "gemini-3.8-flash-tiered", ThinkingBudget: -1, StripSearchTools: true}
+	tenant := config.TenantConfig{DefaultModel: "gemini-3.5-flash-lite", ThinkingBudget: -1, StripSearchTools: true}
 	res, err := translate.ConvertClaudeRequestToGemini(reqRaw, tenant, "", "main", "", "", true)
 	if err != nil {
 		t.Fatal(err)

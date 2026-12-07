@@ -22,7 +22,7 @@ func newTestConfigManager(t *testing.T, apiKey string) *config.ConfigManager {
 				"name":               "test-tenant",
 				"google_auth_type":   "api_key",
 				"google_api_key":     "YOUR_GEMINI_API_KEY_HERE",
-				"default_model":      "gemini-3.8-flash-tiered",
+				"default_model":      "gemini-3.5-flash-lite",
 				"strip_search_tools": true,
 			},
 		},

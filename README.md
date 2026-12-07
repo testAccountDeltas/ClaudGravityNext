@@ -25,8 +25,9 @@ Claude Code ──▶  ClaudGravityNext  ──▶  Gemini
 - **Cache-friendly.** The request prefix is kept deterministic so prompt caching works, and
   `max_tokens: 0` pre-warms it.
 - **Gemini 4 & dynamic tiering.** Flagship `opus` routes to `gemini-4-hydrogen-tiered-xhigh`
-  (`gemini-4-hydrogen` sub-tiers), `sonnet`/`fable`/`mythos` route to `gemini-3.8-flash`
-  sub-tiers, and `haiku` routes to `gemini-2.5-flash` (overridable via `model_overrides`).
+  (`gemini-4-hydrogen` sub-tiers), `sonnet`/`fable`/`mythos` route to `gemini-3.5-flash-lite`,
+  and `haiku` routes to `gemini-3.5-flash-lite` (when in the live catalog, else `gemini-2.5-flash`;
+  overridable via `model_overrides`).
 - **Effort levels.** `low`, `medium`, `high`, `xhigh`, `max` map to model sub-tiers and
   thinking budgets (capped at `65535`, or `thinkingLevel` for direct Gemini 4 API calls).
 - **Wire-compatible.** SSE grammar, usage numbers, stop reasons and error types follow the
@@ -255,9 +256,9 @@ Unless overridden by `server.model_overrides`, Claude model aliases and versione
 | Claude family | Default Gemini target | Max output | Notes |
 |---|---|---|---|
 | `opus` | `gemini-4-hydrogen-tiered-xhigh` | 262,144 | Scales `gemini-4-hydrogen-{low,medium,high,tiered-xhigh}` with effort |
-| `fable`, `mythos` | `gemini-3.8-flash-tiered` | 64,000 | Scales `gemini-3.8-flash-{low,medium,high,tiered}` with effort |
-| `sonnet` | `gemini-3.8-flash-medium` | 64,000 | Scales `gemini-3.8-flash-{low,medium,high,tiered}` with effort |
-| `haiku` | `gemini-2.5-flash` | 64,000 | Thinking-free by default (`xhigh`/`max` opts in) |
+| `fable`, `mythos` | `gemini-3.5-flash-lite` | 64,000 | Bare model ID; effort scales thinking budget (`low`..`max`) |
+| `sonnet` | `gemini-3.5-flash-lite` | 64,000 | Bare model ID; effort scales thinking budget (`low`..`max`) |
+| `haiku` | `gemini-3.5-flash-lite` / `gemini-2.5-flash` | 64,000 | Uses `gemini-3.5-flash-lite` when in catalog; thinking-free by default (`xhigh`/`max` opts in) |
 
 - `/v1/models` exposes the Claude alias catalog alongside live models discovered from the
   backend (filtering out disabled and internal `-sonar` entries).
@@ -288,7 +289,7 @@ go vet ./...
 go test ./...
 ```
 
-Files stay under 400 lines, code is `gofmt`-clean, and every fix ships with a test. CI enforces
+Files stay under 600 lines, code is `gofmt`-clean, and every fix ships with a test. CI enforces
 the format and a coverage floor.
 
 ## Status and disclaimer

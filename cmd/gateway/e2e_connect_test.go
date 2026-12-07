@@ -146,7 +146,7 @@ func TestE2E_ClaudeThroughTheConnectProxy(t *testing.T) {
 	// that the gateway answers locally (no Google call involved).
 	for i := 0; i < 3; i++ {
 		req, _ := http.NewRequest(http.MethodPost, "https://api.anthropic.com/v1/messages/count_tokens",
-			strings.NewReader(`{"model":"gemini-3.8-flash","messages":[{"role":"user","content":"count me"}]}`))
+			strings.NewReader(`{"model":"gemini-3.5-flash-lite","messages":[{"role":"user","content":"count me"}]}`))
 		req.Header.Set("x-api-key", e2eTenantKey)
 		req.Header.Set("content-type", "application/json")
 		r, err := c.Do(req)

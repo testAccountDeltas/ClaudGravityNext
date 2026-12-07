@@ -237,7 +237,7 @@ func TestAdminAPI_KeyLifecycle(t *testing.T) {
 	if code, _ := e.do(t, http.MethodPost, "/api/keys", "{not json", true); code != 400 {
 		t.Fatalf("bad body = %d", code)
 	}
-	code, body := e.do(t, http.MethodPost, "/api/keys", `{"name":"ci","model":"gemini-3.8-flash"}`, true)
+	code, body := e.do(t, http.MethodPost, "/api/keys", `{"name":"ci","model":"gemini-3.5-flash-lite"}`, true)
 	var created struct{ Key, Name string }
 	if code != 200 || json.Unmarshal([]byte(body), &created) != nil || created.Key == "" || created.Name != "ci" {
 		t.Fatalf("create: %d %s", code, body)

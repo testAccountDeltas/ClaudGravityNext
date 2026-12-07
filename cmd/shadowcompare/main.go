@@ -272,7 +272,7 @@ func compareOne(r captureRecord, rep *report, verboseKey string) {
 		agentKey = "main"
 	}
 	tenant := config.TenantConfig{
-		DefaultModel:     "gemini-3.8-flash-tiered",
+		DefaultModel:     "gemini-3.5-flash-lite",
 		ThinkingBudget:   -1,
 		StripSearchTools: true,
 	}

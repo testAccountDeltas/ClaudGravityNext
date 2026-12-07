@@ -18,6 +18,10 @@ const modelsReply = `{"models":{
 // resetCatalog empties the process-wide catalog for the test and puts it back.
 func resetCatalog(t *testing.T) {
 	t.Helper()
+	// Wait for any background TriggerAsyncCatalogRefresh started by an earlier
+	// test (e.g. oauth/pool tests) so it cannot hit this test's HTTP stub.
+	for deadline := time.Now().Add(5 * time.Second); catalogRefreshInFlight.Load() && time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
+	}
 	restore := SetCatalogForTest(nil)
 	t.Cleanup(restore)
 	globalModelCatalog.mu.Lock()

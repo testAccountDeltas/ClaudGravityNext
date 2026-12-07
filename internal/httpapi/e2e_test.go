@@ -32,7 +32,7 @@ func newE2E(t *testing.T, accountsN int, upstream func(n int, body string) (int,
 	t.Helper()
 	testutil.SeedAccounts(t, accountsN)
 	cfg, _ := json.Marshal(map[string]interface{}{"tenants": map[string]interface{}{e2eKey: map[string]interface{}{
-		"name": "e2e", "google_auth_type": "oauth", "default_model": "gemini-3.8-flash-tiered"}}})
+		"name": "e2e", "google_auth_type": "oauth", "default_model": "gemini-3.5-flash-lite"}}})
 	path := filepath.Join(t.TempDir(), "config.json")
 	if err := os.WriteFile(path, cfg, 0o644); err != nil {
 		t.Fatal(err)
