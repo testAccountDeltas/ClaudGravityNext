@@ -111,6 +111,7 @@ func handleMessages(cfgMgr *config.ConfigManager, w http.ResponseWriter, r *http
 		WriteAnthropicError(w, http.StatusBadRequest, "invalid_request_error", errMsg)
 		return
 	}
+	bodyBytes = stripHarmTriggers(bodyBytes)
 
 	// Hint-header fallback: classify helper requests (title/summary/topic)
 	// that arrive without x-claude-code-request-class, and treat a
